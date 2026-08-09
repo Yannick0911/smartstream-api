@@ -109,6 +109,7 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 2 | Implémentation du moteur audio (FFmpeg + Librosa), moteur visuel (OpenCV + EasyOCR CPU), `.gitignore` et tests mockés (`test_engines.py`). |
 | 2026-08-09 | Lead Dev | Phase 3 | Configuration de la base de données PostgreSQL async, modèles SQLAlchemy (`Client`, `AuditLog`, `TimemarkOverride`), SQLAdmin back-office et tests SQLite (`test_database.py`). |
 | 2026-08-09 | Lead Dev | Phase 3.3 | Assemblage final : Authentification X-API-Key, traçabilité AuditLog, overrides BDD et déchargement CPU-bound via `asyncio.to_thread()` (`test_integration.py`). |
+| 2026-08-09 | Lead Dev | Phase 4 | Création du workspace frontend Next.js (App Router, Tailwind, TypeScript), intégration du DemoWidget interactif et de la page vitrine B2B. |
 
 
 
