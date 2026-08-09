@@ -26,10 +26,7 @@ def validate_url_security(url: str) -> bool:
             return False
 
         ip_str = socket.gethostbyname(hostname)
-        if _is_restricted_ip(ip_str):
-            return False
+        return not _is_restricted_ip(ip_str)
 
-        return True
     except (socket.gaierror, socket.herror, TypeError, OSError):
         return False
-

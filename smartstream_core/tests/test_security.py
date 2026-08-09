@@ -1,6 +1,5 @@
 """Unit tests for Network Security & SSRF Protection module."""
 
-import pytest
 from src.core.security import validate_url_security
 
 

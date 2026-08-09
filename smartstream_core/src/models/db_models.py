@@ -1,8 +1,10 @@
 """SQLAlchemy Database Models for Clients, Audit Logs, and Timemark Overrides."""
 
 from datetime import datetime
+
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from src.core.database import Base
 
 

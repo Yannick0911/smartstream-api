@@ -1,8 +1,9 @@
 """Unit tests for Audio and Vision Engine algorithms using Mocks."""
 
 from unittest.mock import MagicMock, patch
+
 import numpy as np
-import pytest
+
 from src.services.audio_engine import detect_intro, extract_audio
 from src.services.vision_engine import detect_outro_and_post_credits
 

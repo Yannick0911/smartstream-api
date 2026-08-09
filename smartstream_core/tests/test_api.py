@@ -1,9 +1,11 @@
 """Unit tests for FastAPI endpoints and Async ARQ worker tasks."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from arq.jobs import JobStatus
 from fastapi.testclient import TestClient
+
 from src.api.dependencies import get_current_client
 from src.main import app
 from src.models.db_models import Client

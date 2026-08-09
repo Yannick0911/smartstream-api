@@ -3,6 +3,7 @@
 from arq.jobs import Job, JobStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+
 from src.api.dependencies import get_current_client
 from src.core.security import validate_url_security
 from src.models.db_models import Client

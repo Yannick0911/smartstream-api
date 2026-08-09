@@ -4,15 +4,29 @@ Provides the FastAPI application instance with Redis pool & PostgreSQL database
 lifespan management, router inclusions, and SQLAdmin back-office dashboard.
 """
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+
+import sentry_sdk
 from arq import create_pool
 from arq.connections import RedisSettings
 from fastapi import FastAPI
+from sentry_sdk.integrations.fastapi import FastApiIntegration
+
 from src.api.admin import setup_admin
 from src.api.routes import router as api_router
 from src.core.config import settings
-from src.core.database import Base, engine as db_engine
+from src.core.database import Base
+from src.core.database import engine as db_engine
+
+if settings.sentry_dsn:
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.environment,
+        traces_sample_rate=1.0,
+        integrations=[FastApiIntegration()],
+    )
+
 
 
 @asynccontextmanager

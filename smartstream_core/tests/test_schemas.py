@@ -2,13 +2,11 @@
 
 import pytest
 from pydantic import ValidationError
+
 from src.models.schemas import (
     AnalysisResponse,
-    PlaybackFeatures,
-    SkipMarkers,
     SubmitTaskRequest,
     TimeMarker,
-    Transitions,
 )
 
 

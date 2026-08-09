@@ -1,15 +1,21 @@
 """Database Core Module - Async SQLAlchemy Engine and Session Factory."""
 
-from typing import AsyncGenerator
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from collections.abc import AsyncGenerator
+
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
+
 from src.core.config import settings
 
 
 class Base(DeclarativeBase):
     """Base class for all SQLAlchemy database models."""
 
-    pass
 
 
 engine: AsyncEngine = create_async_engine(settings.database_url, echo=False)

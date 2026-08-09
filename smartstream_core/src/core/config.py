@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     api_version: str = "7.0.0"
     api_contract_version: str = "2026-08"
     environment: str = "development"
+    sentry_dsn: str | None = None
+
 
 
 

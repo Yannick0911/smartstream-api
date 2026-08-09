@@ -97,6 +97,10 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
   - **Étape B & C (Non-blocage Event Loop)** : Exécution des traitements CPU lourds (`detect_intro` et `detect_outro_and_post_credits`) obligatoirement encapsulée dans `asyncio.to_thread()`, préservant la réactivité de la boucle d'événements du worker ARQ.
   - **Étape D & E** : Construction de l'objet Pydantic `AnalysisResponse` strict et expédition asynchrone HTTP Webhook (`httpx.AsyncClient`).
 
+### H. Intégration Continue (GitHub Actions) & Télémétrie Sentry (`.github/workflows/ci.yml` & `src/main.py`)
+- **Workflow CI GitHub Actions** : Pipeline automatisé se déclenchant sur `push` et `pull_request` vers `main`. Exécute le linting via `ruff check .` et la suite de tests unitaires complète via `pytest` sur un runner `ubuntu-latest`.
+- **Capture d'Erreurs Sentry** : Intégration conditionnelle de `sentry_sdk` avec l'extension FastAPI (`FastApiIntegration`). L'initialisation est activée uniquement si la variable d'environnement `SENTRY_DSN` est définie.
+
 ---
 
 ## 3. Historique des Modifications Architecturelles
@@ -110,6 +114,8 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 3 | Configuration de la base de données PostgreSQL async, modèles SQLAlchemy (`Client`, `AuditLog`, `TimemarkOverride`), SQLAdmin back-office et tests SQLite (`test_database.py`). |
 | 2026-08-09 | Lead Dev | Phase 3.3 | Assemblage final : Authentification X-API-Key, traçabilité AuditLog, overrides BDD et déchargement CPU-bound via `asyncio.to_thread()` (`test_integration.py`). |
 | 2026-08-09 | Lead Dev | Phase 4 | Création du workspace frontend Next.js (App Router, Tailwind, TypeScript), intégration du DemoWidget interactif et de la page vitrine B2B. |
+| 2026-08-09 | Lead Dev | Phase 9 | Configuration de l'intégration continue GitHub Actions (`ci.yml`), intégration Sentry (`sentry-sdk[fastapi]`) et ajout de `ruff`. |
+
 
 
 

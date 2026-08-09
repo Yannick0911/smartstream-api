@@ -5,6 +5,7 @@ downsampling, and explicit Python garbage collection memory management.
 """
 
 import gc
+
 import cv2
 import easyocr
 import numpy as np
