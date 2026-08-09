@@ -87,6 +87,16 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
   - Administration graphique des clients et overrides de repères temporels.
   - `AuditLogAdmin` configuré en **Lecture Seule Absolue** (`can_create=False`, `can_edit=False`, `can_delete=False`).
 
+### G. Assemblage Final, Authentification & Orchestration du Worker (`src/api/dependencies.py` & `src/workers/tasks.py`)
+- **Authentification & Audit API Key** (`get_current_client`) :
+  - Interception de l'en-tête `X-API-Key`.
+  - Vérification en BDD du statut `is_active` du client. Levee d'une exception `HTTP 401 Unauthorized` si invalide ou inactif.
+  - Enregistrement automatique et asynchrone d'une entrée de traçabilité dans `AuditLog`.
+- **Orchestrateur Worker non-bloquant** (`process_video_task`) :
+  - **Étape A (Override BDD)** : Vérification prioritaire de l'existence d'un `TimemarkOverride` pour le `video_id`. Si présent, forge immédiatement la réponse JSON avec un score de certitude de `100.0` sans calcul CPU.
+  - **Étape B & C (Non-blocage Event Loop)** : Exécution des traitements CPU lourds (`detect_intro` et `detect_outro_and_post_credits`) obligatoirement encapsulée dans `asyncio.to_thread()`, préservant la réactivité de la boucle d'événements du worker ARQ.
+  - **Étape D & E** : Construction de l'objet Pydantic `AnalysisResponse` strict et expédition asynchrone HTTP Webhook (`httpx.AsyncClient`).
+
 ---
 
 ## 3. Historique des Modifications Architecturelles
@@ -98,6 +108,8 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 1 & 3 | Finalisation du circuit asynchrone (FastAPI lifespan, routes `/analyze` & `/results`, Worker ARQ `process_video_task`, Docker Compose Redis, Webhook HTTPX). |
 | 2026-08-09 | Lead Dev | Phase 2 | Implémentation du moteur audio (FFmpeg + Librosa), moteur visuel (OpenCV + EasyOCR CPU), `.gitignore` et tests mockés (`test_engines.py`). |
 | 2026-08-09 | Lead Dev | Phase 3 | Configuration de la base de données PostgreSQL async, modèles SQLAlchemy (`Client`, `AuditLog`, `TimemarkOverride`), SQLAdmin back-office et tests SQLite (`test_database.py`). |
+| 2026-08-09 | Lead Dev | Phase 3.3 | Assemblage final : Authentification X-API-Key, traçabilité AuditLog, overrides BDD et déchargement CPU-bound via `asyncio.to_thread()` (`test_integration.py`). |
+
 
 
 

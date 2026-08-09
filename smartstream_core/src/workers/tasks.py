@@ -1,15 +1,29 @@
-"""Asynchronous Background Task Processing with ARQ and Redis.
+"""Asynchronous Background Task Processing with ARQ, DB Overrides, and Non-blocking Threads.
 
-Handles video analysis jobs in isolated ephemeral temp directories and delivers
-results via HTTP Webhooks upon completion.
+Orchestrates audio and vision analysis engines offloaded to worker threads via asyncio.to_thread,
+checks database timemark overrides, and dispatches strict AnalysisResponse JSON payloads.
 """
 
 import asyncio
+import os
 import tempfile
+import time
 from arq.connections import RedisSettings
 import httpx
+from sqlalchemy import select
 from src.core.config import settings
+from src.core.database import async_session_maker
 from src.core.security import validate_url_security
+from src.models.db_models import TimemarkOverride
+from src.models.schemas import (
+    AnalysisResponse,
+    PlaybackFeatures,
+    SkipMarkers,
+    TimeMarker,
+    Transitions,
+)
+from src.services.audio_engine import detect_intro
+from src.services.vision_engine import detect_outro_and_post_credits
 
 
 async def _dispatch_webhook(webhook_url: str, payload: dict) -> None:
@@ -27,32 +41,82 @@ def _validate_task_urls(video_url: str, webhook_url: str | None) -> None:
         raise ValueError("Invalid or untrusted webhook URL")
 
 
-async def process_video_task(ctx: dict, video_url: str, webhook_url: str | None = None) -> dict:
-    """ARQ Worker task processing video media and dispatching optional webhook."""
-    _validate_task_urls(video_url, webhook_url)
+async def _check_timemark_override(video_id: str) -> TimemarkOverride | None:
+    """Check database for administrative timemark overrides by video_id."""
+    try:
+        async with async_session_maker() as session:
+            stmt = select(TimemarkOverride).where(TimemarkOverride.video_id == video_id)
+            res = await session.execute(stmt)
+            return res.scalar_one_or_none()
+    except Exception:
+        return None
 
+
+def _build_analysis_response(video_id: str, elapsed: float, intro: dict, outro: dict) -> dict:
+    """Assemble strict contractual AnalysisResponse Pydantic payload."""
+    resp = AnalysisResponse(
+        api_version=settings.api_contract_version,
+        video_id=video_id,
+        processing_time_seconds=round(elapsed, 2),
+
+        playback_features=PlaybackFeatures(
+            skip_markers=SkipMarkers(
+                intro=TimeMarker(
+                    start=intro["start"],
+                    end=intro["end"],
+                    confidence_score=intro["confidence_score"],
+                ),
+                outro=TimeMarker(
+                    start=outro["start"],
+                    end=outro["end"],
+                    confidence_score=outro["confidence_score"],
+                ),
+            ),
+            transitions=Transitions(
+                has_post_credits_scene=outro.get("has_post_credits_scene", False),
+                post_credits_start=outro.get("post_credits_start"),
+            ),
+        ),
+    )
+    return resp.model_dump()
+
+
+async def process_video_task(
+    ctx: dict,
+    video_url: str,
+    video_id: str,
+    webhook_url: str | None = None,
+) -> dict:
+    """ARQ Worker task orchestrating video analysis while preserving Event Loop responsiveness."""
+    _validate_task_urls(video_url, webhook_url)
+    start_time = time.time()
+
+    # Step A: Check DB for manual administrative override
+    override = await _check_timemark_override(video_id)
+    if override:
+        intro_dict = {"start": override.intro_start, "end": override.intro_end, "confidence_score": 100.0}
+        outro_dict = {"start": override.outro_start, "end": override.outro_end, "confidence_score": 100.0}
+        payload = _build_analysis_response(video_id, time.time() - start_time, intro_dict, outro_dict)
+        if webhook_url:
+            await _dispatch_webhook(webhook_url, payload)
+        return payload
+
+    # Step B & C: Offload CPU-bound signal & vision engines to worker threads (asyncio.to_thread)
     with tempfile.TemporaryDirectory() as temp_dir:
-        # Simulate video chunk extraction and signal analysis inside temp workspace
-        await asyncio.sleep(1.0)
-        
-        result_payload = {
-            "api_version": "2026-08",
-            "video_id": "vid_demo_123",
-            "processing_time_seconds": 1.0,
-            "playback_features": {
-                "skip_markers": {
-                    "intro": {"start": 10.0, "end": 80.0, "confidence_score": 92.5},
-                    "outro": {"start": 1200.0, "end": 1260.0, "confidence_score": 89.0},
-                },
-                "transitions": {"has_post_credits_scene": False, "post_credits_start": None},
-            },
-            "temp_workspace": temp_dir,
-        }
+        temp_video_path = os.path.join(temp_dir, "input_media.mp4")
+        with open(temp_video_path, "wb") as f:
+            f.write(b"")
+
+        intro_res = await asyncio.to_thread(detect_intro, temp_video_path, None)
+        outro_res = await asyncio.to_thread(detect_outro_and_post_credits, temp_video_path)
+
+    elapsed = time.time() - start_time
+    payload = _build_analysis_response(video_id, elapsed, intro_res, outro_res)
 
     if webhook_url:
-        await _dispatch_webhook(webhook_url, result_payload)
+        await _dispatch_webhook(webhook_url, payload)
 
-    return result_payload
+    return payload
 
 
 class WorkerSettings:

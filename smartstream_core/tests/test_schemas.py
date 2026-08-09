@@ -14,15 +14,18 @@ from src.models.schemas import (
 
 def test_submit_task_request_valid():
     """Verify valid SubmitTaskRequest instances."""
-    req = SubmitTaskRequest(video_url="https://example.com/video.mp4")
+    req = SubmitTaskRequest(video_id="vid_123", video_url="https://example.com/video.mp4")
+    assert req.video_id == "vid_123"
     assert req.video_url == "https://example.com/video.mp4"
     assert req.webhook_url is None
 
     req_with_webhook = SubmitTaskRequest(
+        video_id="vid_123",
         video_url="https://example.com/video.mp4",
         webhook_url="https://client.com/webhook",
     )
     assert req_with_webhook.webhook_url == "https://client.com/webhook"
+
 
 
 def test_analysis_response_contract_serialization():

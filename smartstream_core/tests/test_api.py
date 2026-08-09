@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from arq.jobs import JobStatus
 from fastapi.testclient import TestClient
+from src.api.dependencies import get_current_client
 from src.main import app
+from src.models.db_models import Client
 from src.workers.tasks import process_video_task
 
 
@@ -19,11 +21,20 @@ def mock_redis_pool():
     return pool
 
 
+@pytest.fixture(autouse=True)
+def mock_auth_dependency():
+    """Bypass auth dependency for base API route unit tests."""
+    mock_client = Client(id=1, api_key="sk_test_mock_key", is_active=True, plan="free")
+    app.dependency_overrides[get_current_client] = lambda: mock_client
+    yield
+    app.dependency_overrides.clear()
+
+
 def test_submit_analysis_task_success(mock_redis_pool):
     """Verify POST /api/v1/analyze enqueues job and returns 202 status."""
     with TestClient(app) as client:
         app.state.redis_pool = mock_redis_pool
-        payload = {"video_url": "https://example.com/video.mp4"}
+        payload = {"video_id": "vid_123", "video_url": "https://example.com/video.mp4"}
         response = client.post("/api/v1/analyze", json=payload)
 
         assert response.status_code == 202
@@ -37,7 +48,7 @@ def test_submit_analysis_task_ssrf_blocked(mock_redis_pool):
     """Verify POST /api/v1/analyze rejects local/private URLs with 400 status."""
     with TestClient(app) as client:
         app.state.redis_pool = mock_redis_pool
-        payload = {"video_url": "http://127.0.0.1/internal_video.mp4"}
+        payload = {"video_id": "vid_123", "video_url": "http://127.0.0.1/internal_video.mp4"}
         response = client.post("/api/v1/analyze", json=payload)
 
         assert response.status_code == 400
@@ -63,7 +74,6 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
         assert data["result"]["video_id"] == "vid_demo_123"
 
 
-
 @pytest.mark.asyncio
 async def test_process_video_task_with_webhook():
     """Verify process_video_task executes and sends webhook POST request."""
@@ -71,6 +81,7 @@ async def test_process_video_task_with_webhook():
         result = await process_video_task(
             ctx={},
             video_url="https://example.com/video.mp4",
+            video_id="vid_demo_123",
             webhook_url="https://example.com/webhook",
         )
 

@@ -10,10 +10,12 @@ from pydantic import BaseModel, Field
 class SubmitTaskRequest(BaseModel):
     """Payload for submitting a new video analysis task."""
 
+    video_id: str = Field(..., description="Unique video asset identifier.")
     video_url: str = Field(..., description="Publicly accessible HTTP/HTTPS video URL.")
     webhook_url: str | None = Field(
         default=None, description="Optional customer endpoint for asynchronous JSON result delivery."
     )
+
 
 
 class TimeMarker(BaseModel):
