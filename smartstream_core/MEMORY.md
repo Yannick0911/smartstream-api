@@ -8,9 +8,9 @@
 
 ## 1. État Actuel du Projet
 
-- **Phase Actuelle** : Phase 1 - Infrastructure Sécurisée & Modulaire
+- **Phase Actuelle** : Phase 2 - Moteurs d'Analyse CPU (Librosa & OpenCV/EasyOCR)
 - **Environnement** : Python 3.11-slim avec installation du binaire système `FFmpeg`.
-- **Statut des Tests** : 100% de succès sur la suite Pytest (`tests/test_security.py`).
+- **Statut des Tests** : 100% de succès sur la suite Pytest (16 tests unitaires passés).
 
 ---
 
@@ -60,9 +60,20 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 ### D. Circuit d'Ingestion Asynchrone (API -> Redis -> Worker -> Webhook)
 - **Objectif** : Traiter les fichiers vidéos de manière asynchrone non-bloquante pour conserver un temps de réponse HTTP instantané (< 50ms).
 - **Architecture de la Plomberie** :
-  1. `POST /api/v1/analyze` : Valide l'URL (`validate_url_security`), produit un job ARQ et l'insère dans la file Redis (`app.state.redis_pool`). Retourne immédiatement `HTTP 202 Accepted` avec le `task_id`.
+  1. `POST /api/v1/analyze` : Valide l'URL (`validate_url_security`), produit un job ARQ et l'insère dans la file Redis (`app.state.redis_pool`). Retourne immédiatement `HTTP 202 Accepted` me avec le `task_id`.
   2. `GET /api/v1/results/{task_id}` : Interroge le statut du job dans Redis (`pending`, `in_progress`, `completed`).
   3. `src/workers/tasks.py` (`process_video_task`) : Le worker extrait le job de la file Redis, crée un dossier de travail éphémère (`tempfile.TemporaryDirectory`), effectue les calculs et expédie le JSON de résultat via un POST HTTP Webhook (`httpx.AsyncClient`) si une URL de webhook a été fournie.
+
+### E. Moteurs d'Analyse CPU (`src/services/audio_engine.py` & `src/services/vision_engine.py`)
+- **Moteur Audio (Librosa + FFmpeg)** :
+  - Extraction audio 16kHz mono WAV via commande sous-processus `FFmpeg`.
+  - Corrélation croisée sur spectrogrammes STFT pour détecter la signature temporelle du générique d'intro (`detect_intro`).
+  - Gestion du cold-start (Episode 1) avec renvoi d'un score de confiance nul (`0.0`).
+- **Moteur Visuel (OpenCV + EasyOCR CPU)** :
+  - Curseur positionné aux 7 dernières minutes du fichier via `cv2.CAP_PROP_POS_MSEC`.
+  - **Optimisations CPU & RAM** : Rognage spatial sur le tiers inférieur (zone des crédits), redimensionnement largeur max 640px.
+  - Libération mémoire stricte à chaque itération : `del frame`, `gc.collect()`, et fermeture garantie `finally: cap.release()`.
+  - Détection de scène post-générique (`has_post_credits_scene`) si la détection OCR s'interrompt prématurément avant la fin du flux.
 
 ---
 
@@ -73,5 +84,7 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 1 | Initialisation arborescence `smartstream_core`, setup Docker, pyproject.toml, module SSRF et tests unitaires. |
 | 2026-08-09 | Lead Dev | Phase 1 | Implémentation des schémas Pydantic v2 (`SubmitTaskRequest`, `AnalysisResponse`) et validation Pytest (`test_schemas.py`). |
 | 2026-08-09 | Lead Dev | Phase 1 & 3 | Finalisation du circuit asynchrone (FastAPI lifespan, routes `/analyze` & `/results`, Worker ARQ `process_video_task`, Docker Compose Redis, Webhook HTTPX). |
+| 2026-08-09 | Lead Dev | Phase 2 | Implémentation du moteur audio (FFmpeg + Librosa), moteur visuel (OpenCV + EasyOCR CPU), `.gitignore` et tests mockés (`test_engines.py`). |
+
 
 

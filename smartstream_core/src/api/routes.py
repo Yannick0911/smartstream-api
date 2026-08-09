@@ -24,7 +24,13 @@ async def submit_analysis_task(payload: SubmitTaskRequest, request: Request) -> 
             detail="Invalid or untrusted webhook URL (SSRF violation).",
         )
 
-    redis_pool = request.app.state.redis_pool
+    redis_pool = getattr(request.app.state, "redis_pool", None)
+    if not redis_pool:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Task queue service is currently unavailable.",
+        )
+
     job = await redis_pool.enqueue_job(
         "process_video_task",
         video_url=payload.video_url,
@@ -40,7 +46,13 @@ async def submit_analysis_task(payload: SubmitTaskRequest, request: Request) -> 
 @router.get("/results/{task_id}")
 async def get_task_result(task_id: str, request: Request) -> dict:
     """Query the status or result of a submitted video analysis job."""
-    redis_pool = request.app.state.redis_pool
+    redis_pool = getattr(request.app.state, "redis_pool", None)
+    if not redis_pool:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Task queue service is currently unavailable.",
+        )
+
     job = Job(job_id=task_id, redis=redis_pool)
     job_status = await job.status()
 
@@ -49,3 +61,4 @@ async def get_task_result(task_id: str, request: Request) -> dict:
         return {"task_id": task_id, "status": "completed", "result": job_result}
 
     return {"task_id": task_id, "status": str(job_status.value)}
+

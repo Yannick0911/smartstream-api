@@ -22,6 +22,7 @@ def mock_redis_pool():
 def test_submit_analysis_task_success(mock_redis_pool):
     """Verify POST /api/v1/analyze enqueues job and returns 202 status."""
     with TestClient(app) as client:
+        app.state.redis_pool = mock_redis_pool
         payload = {"video_url": "https://example.com/video.mp4"}
         response = client.post("/api/v1/analyze", json=payload)
 
@@ -32,9 +33,10 @@ def test_submit_analysis_task_success(mock_redis_pool):
         mock_redis_pool.enqueue_job.assert_called_once()
 
 
-def test_submit_analysis_task_ssrf_blocked():
+def test_submit_analysis_task_ssrf_blocked(mock_redis_pool):
     """Verify POST /api/v1/analyze rejects local/private URLs with 400 status."""
     with TestClient(app) as client:
+        app.state.redis_pool = mock_redis_pool
         payload = {"video_url": "http://127.0.0.1/internal_video.mp4"}
         response = client.post("/api/v1/analyze", json=payload)
 
@@ -51,6 +53,7 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
     mock_job_class.return_value = job_instance
 
     with TestClient(app) as client:
+        app.state.redis_pool = mock_redis_pool
         response = client.get("/api/v1/results/test_job_999")
 
         assert response.status_code == 200
@@ -58,6 +61,7 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
         assert data["task_id"] == "test_job_999"
         assert data["status"] == "completed"
         assert data["result"]["video_id"] == "vid_demo_123"
+
 
 
 @pytest.mark.asyncio

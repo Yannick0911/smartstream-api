@@ -1,0 +1,35 @@
+# Virtual Environments
+venv/
+env/
+.venv/
+ENV/
+
+# Python Cache & Bytecode
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Temporary System Files & IDEs
+.DS_Store
+.idea/
+.vscode/
+tmp/
+/tmp/
+*.log
+
+# Media files (Video / Audio)
+*.mp4
+*.mkv
+*.wav
+*.avi
+*.ts
+*.flv
+*.mov
