@@ -1,0 +1,75 @@
+"""Unit tests for FastAPI endpoints and Async ARQ worker tasks."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+import pytest
+from arq.jobs import JobStatus
+from fastapi.testclient import TestClient
+from src.main import app
+from src.workers.tasks import process_video_task
+
+
+@pytest.fixture
+def mock_redis_pool():
+    """Fixture mocking Arq Redis pool attached to FastAPI app.state."""
+    pool = AsyncMock()
+    mock_job = MagicMock()
+    mock_job.job_id = "test_job_999"
+    pool.enqueue_job = AsyncMock(return_value=mock_job)
+    app.state.redis_pool = pool
+    return pool
+
+
+def test_submit_analysis_task_success(mock_redis_pool):
+    """Verify POST /api/v1/analyze enqueues job and returns 202 status."""
+    with TestClient(app) as client:
+        payload = {"video_url": "https://example.com/video.mp4"}
+        response = client.post("/api/v1/analyze", json=payload)
+
+        assert response.status_code == 202
+        data = response.json()
+        assert data["task_id"] == "test_job_999"
+        assert data["status"] == "queued"
+        mock_redis_pool.enqueue_job.assert_called_once()
+
+
+def test_submit_analysis_task_ssrf_blocked():
+    """Verify POST /api/v1/analyze rejects local/private URLs with 400 status."""
+    with TestClient(app) as client:
+        payload = {"video_url": "http://127.0.0.1/internal_video.mp4"}
+        response = client.post("/api/v1/analyze", json=payload)
+
+        assert response.status_code == 400
+        assert "SSRF violation" in response.json()["detail"]
+
+
+@patch("src.api.routes.Job")
+def test_get_task_result_completed(mock_job_class, mock_redis_pool):
+    """Verify GET /api/v1/results/{task_id} returns completed result."""
+    job_instance = AsyncMock()
+    job_instance.status.return_value = JobStatus.complete
+    job_instance.result.return_value = {"api_version": "2026-08", "video_id": "vid_demo_123"}
+    mock_job_class.return_value = job_instance
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/results/test_job_999")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["task_id"] == "test_job_999"
+        assert data["status"] == "completed"
+        assert data["result"]["video_id"] == "vid_demo_123"
+
+
+@pytest.mark.asyncio
+async def test_process_video_task_with_webhook():
+    """Verify process_video_task executes and sends webhook POST request."""
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        result = await process_video_task(
+            ctx={},
+            video_url="https://example.com/video.mp4",
+            webhook_url="https://example.com/webhook",
+        )
+
+        assert result["api_version"] == "2026-08"
+        mock_post.assert_called_once()
+        assert mock_post.call_args[0][0] == "https://example.com/webhook"

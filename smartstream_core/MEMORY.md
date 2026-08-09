@@ -57,6 +57,13 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
       - `skip_markers` : `intro` & `outro` (`start`, `end`, `confidence_score`)
       - `transitions` : `has_post_credits_scene`, `post_credits_start`
 
+### D. Circuit d'Ingestion Asynchrone (API -> Redis -> Worker -> Webhook)
+- **Objectif** : Traiter les fichiers vidéos de manière asynchrone non-bloquante pour conserver un temps de réponse HTTP instantané (< 50ms).
+- **Architecture de la Plomberie** :
+  1. `POST /api/v1/analyze` : Valide l'URL (`validate_url_security`), produit un job ARQ et l'insère dans la file Redis (`app.state.redis_pool`). Retourne immédiatement `HTTP 202 Accepted` avec le `task_id`.
+  2. `GET /api/v1/results/{task_id}` : Interroge le statut du job dans Redis (`pending`, `in_progress`, `completed`).
+  3. `src/workers/tasks.py` (`process_video_task`) : Le worker extrait le job de la file Redis, crée un dossier de travail éphémère (`tempfile.TemporaryDirectory`), effectue les calculs et expédie le JSON de résultat via un POST HTTP Webhook (`httpx.AsyncClient`) si une URL de webhook a été fournie.
+
 ---
 
 ## 3. Historique des Modifications Architecturelles
@@ -65,4 +72,6 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | :--- | :--- | :--- | :--- |
 | 2026-08-09 | Lead Dev | Phase 1 | Initialisation arborescence `smartstream_core`, setup Docker, pyproject.toml, module SSRF et tests unitaires. |
 | 2026-08-09 | Lead Dev | Phase 1 | Implémentation des schémas Pydantic v2 (`SubmitTaskRequest`, `AnalysisResponse`) et validation Pytest (`test_schemas.py`). |
+| 2026-08-09 | Lead Dev | Phase 1 & 3 | Finalisation du circuit asynchrone (FastAPI lifespan, routes `/analyze` & `/results`, Worker ARQ `process_video_task`, Docker Compose Redis, Webhook HTTPX). |
+
 
