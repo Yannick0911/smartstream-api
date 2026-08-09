@@ -45,9 +45,17 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
         RETOURNER Faux
 ```
 
-### B. Point d'Entrée FastAPI (`src/main.py`)
-- Instanciation d'une application FastAPI 7.0.0.
-- Placeholders structurés et prêts pour l'intégration de SlowAPI (Rate Limiting) et SQLAdmin (Back-office zéro-code).
+### C. Contrats de Données & Schemas Pydantic v2 (`src/models/schemas.py`)
+- **Objectif** : Garantir la validation stricte des entrées et l'immutabilité du contrat de réponse JSON `AnalysisResponse` exigé par les clients B2B.
+- **Structure du Payload Contractuel** :
+  - `SubmitTaskRequest` : Validation de l'URL vidéo cliente (`video_url`) et endpoint de retour optionnel (`webhook_url`).
+  - `AnalysisResponse` :
+    - `api_version` (ex: `"2026-08"`)
+    - `video_id` (Identifiant unique du média)
+    - `processing_time_seconds` (Temps d'exécution sur CPU)
+    - `playback_features` :
+      - `skip_markers` : `intro` & `outro` (`start`, `end`, `confidence_score`)
+      - `transitions` : `has_post_credits_scene`, `post_credits_start`
 
 ---
 
@@ -56,3 +64,5 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | Date | Auteur | Phase | Description |
 | :--- | :--- | :--- | :--- |
 | 2026-08-09 | Lead Dev | Phase 1 | Initialisation arborescence `smartstream_core`, setup Docker, pyproject.toml, module SSRF et tests unitaires. |
+| 2026-08-09 | Lead Dev | Phase 1 | Implémentation des schémas Pydantic v2 (`SubmitTaskRequest`, `AnalysisResponse`) et validation Pytest (`test_schemas.py`). |
+
