@@ -1,7 +1,7 @@
 """SmartStream API - Main Application Entrypoint.
 
-Provides the FastAPI application instance with Redis pool lifespan management
-and router inclusions.
+Provides the FastAPI application instance with Redis pool & PostgreSQL database
+lifespan management, router inclusions, and SQLAdmin back-office dashboard.
 """
 
 from contextlib import asynccontextmanager
@@ -9,8 +9,10 @@ from typing import AsyncGenerator
 from arq import create_pool
 from arq.connections import RedisSettings
 from fastapi import FastAPI
+from src.api.admin import setup_admin
 from src.api.routes import router as api_router
 from src.core.config import settings
+from src.core.database import Base, engine as db_engine
 
 
 @asynccontextmanager
@@ -22,6 +24,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception:
             app.state.redis_pool = None
 
+    try:
+        async with db_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception:
+        pass
+
     yield
 
     pool = getattr(app.state, "redis_pool", None)
@@ -30,7 +38,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await pool.close()
         except Exception:
             pass
-
 
 
 app = FastAPI(
@@ -43,6 +50,7 @@ app = FastAPI(
 )
 
 app.include_router(api_router)
+setup_admin(app, db_engine)
 
 
 @app.get("/health", tags=["System"])

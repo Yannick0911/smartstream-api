@@ -7,9 +7,11 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables or defaults."""
 
     redis_url: str = "redis://localhost:6379/0"
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/smartstream"
     api_title: str = "SmartStream API Core"
     api_version: str = "7.0.0"
     environment: str = "development"
+
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

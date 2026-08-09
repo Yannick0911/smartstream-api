@@ -8,9 +8,9 @@
 
 ## 1. État Actuel du Projet
 
-- **Phase Actuelle** : Phase 2 - Moteurs d'Analyse CPU (Librosa & OpenCV/EasyOCR)
+- **Phase Actuelle** : Phase 3 - Back-Office SQLAdmin & Persistence PostgreSQL
 - **Environnement** : Python 3.11-slim avec installation du binaire système `FFmpeg`.
-- **Statut des Tests** : 100% de succès sur la suite Pytest (16 tests unitaires passés).
+- **Statut des Tests** : 100% de succès sur la suite Pytest (17 tests unitaires passés).
 
 ---
 
@@ -75,6 +75,18 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
   - Libération mémoire stricte à chaque itération : `del frame`, `gc.collect()`, et fermeture garantie `finally: cap.release()`.
   - Détection de scène post-générique (`has_post_credits_scene`) si la détection OCR s'interrompt prématurément avant la fin du flux.
 
+### F. Back-Office SQLAdmin & Base de Données (`src/core/database.py`, `src/models/db_models.py`, `src/api/admin.py`)
+- **Infrastructure PostgreSQL / Async SQLAlchemy 2.0** :
+  - Engine asynchrone `create_async_engine` connecté à PostgreSQL 15 (`asyncpg`).
+  - Initialisation automatique des tables au démarrage via l'event `lifespan` FastAPI (`Base.metadata.create_all`).
+- **Modèles Métier Persistés** :
+  - `Client` : API Key unique, statut d'activité (`is_active`), et plan tarifaire (`free`, `growth`, `enterprise`).
+  - `AuditLog` : Traçabilité d'appel API par client (`client_id`, `video_url`, `origin_domain`, `timestamp`).
+  - `TimemarkOverride` : Correction administrative manuelle (`video_id`, `intro_start`, `intro_end`, `outro_start`, `outro_end`).
+- **Tableau de Bord Zéro-Code (SQLAdmin)** :
+  - Administration graphique des clients et overrides de repères temporels.
+  - `AuditLogAdmin` configuré en **Lecture Seule Absolue** (`can_create=False`, `can_edit=False`, `can_delete=False`).
+
 ---
 
 ## 3. Historique des Modifications Architecturelles
@@ -85,6 +97,8 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 1 | Implémentation des schémas Pydantic v2 (`SubmitTaskRequest`, `AnalysisResponse`) et validation Pytest (`test_schemas.py`). |
 | 2026-08-09 | Lead Dev | Phase 1 & 3 | Finalisation du circuit asynchrone (FastAPI lifespan, routes `/analyze` & `/results`, Worker ARQ `process_video_task`, Docker Compose Redis, Webhook HTTPX). |
 | 2026-08-09 | Lead Dev | Phase 2 | Implémentation du moteur audio (FFmpeg + Librosa), moteur visuel (OpenCV + EasyOCR CPU), `.gitignore` et tests mockés (`test_engines.py`). |
+| 2026-08-09 | Lead Dev | Phase 3 | Configuration de la base de données PostgreSQL async, modèles SQLAlchemy (`Client`, `AuditLog`, `TimemarkOverride`), SQLAdmin back-office et tests SQLite (`test_database.py`). |
+
 
 
 
