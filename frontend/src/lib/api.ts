@@ -45,6 +45,27 @@ export async function updateWebhook(apiKey: string, webhookUrl: string): Promise
 }
 
 /**
+ * Creates a checkout session for a given plan
+ */
+export async function createCheckoutSession(apiKey: string, planId: string): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/billing/checkout`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-Key": apiKey
+    },
+    body: JSON.stringify({ plan_id: planId })
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to create checkout session");
+  }
+
+  const data = await response.json();
+  return data.checkout_url;
+}
+
+/**
  * Submits a video URL for analysis
  */
 export async function submitVideoForAnalysis(videoUrl: string, apiKey: string): Promise<any> {

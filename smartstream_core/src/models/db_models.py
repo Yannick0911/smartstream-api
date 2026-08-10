@@ -17,6 +17,7 @@ class Client(Base):
     api_key: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     plan: Mapped[str] = mapped_column(String(50), default="free", nullable=False)
+    hours_used: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     webhook_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
 
     audit_logs: Mapped[list["AuditLog"]] = relationship("AuditLog", back_populates="client")

@@ -163,3 +163,25 @@ def test_update_webhook():
         mock_session.commit.assert_called_once()
 
     app.dependency_overrides.pop(get_async_session, None)
+
+
+@pytest.mark.asyncio
+async def test_quota_exceeded():
+    """Verify get_current_client raises HTTP 402 when free plan exceeds quota."""
+    from fastapi import HTTPException
+    
+    mock_request = MagicMock()
+    mock_request.headers.get.return_value = "localhost"
+    
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    
+    mock_client = Client(id=2, api_key="sk_test_free_key", is_active=True, plan="free", hours_used=5.1)
+    mock_result.scalar_one_or_none.return_value = mock_client
+    mock_session.execute.return_value = mock_result
+    
+    with pytest.raises(HTTPException) as exc_info:
+        await get_current_client(request=mock_request, api_key="sk_test_free_key", session=mock_session)
+        
+    assert exc_info.value.status_code == 402
+    assert "Quota gratuit dépassé" in exc_info.value.detail

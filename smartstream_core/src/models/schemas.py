@@ -30,6 +30,12 @@ class WebhookUpdateRequest(BaseModel):
     webhook_url: str = Field(..., description="The new webhook URL.")
 
 
+class CheckoutRequest(BaseModel):
+    """Payload to request a payment checkout session."""
+
+    plan_id: str = Field(..., description="The ID of the plan (e.g., 'individual', 'growth').")
+
+
 
 class TimeMarker(BaseModel):
     """Represents precise start/end markers in seconds with a confidence score."""

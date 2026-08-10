@@ -36,6 +36,12 @@ async def get_current_client(
             detail="Invalid or inactive API key.",
         )
 
+    if client.plan == "free" and client.hours_used >= 5.0:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Quota gratuit dépassé. Veuillez upgrader votre forfait.",
+        )
+
     origin = request.headers.get("origin") or request.headers.get("host") or "unknown"
     audit_entry = AuditLog(
         client_id=client.id,

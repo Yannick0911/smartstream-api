@@ -11,7 +11,12 @@ from src.api.dependencies import get_current_client
 from src.core.database import get_async_session
 from src.core.security import validate_url_security
 from src.models.db_models import Client
-from src.models.schemas import ClientCreateResponse, SubmitTaskRequest, WebhookUpdateRequest
+from src.models.schemas import (
+    CheckoutRequest,
+    ClientCreateResponse,
+    SubmitTaskRequest,
+    WebhookUpdateRequest,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["Analysis"])
 
@@ -47,6 +52,7 @@ async def submit_analysis_task(
         video_url=payload.video_url,
         video_id=payload.video_id,
         webhook_url=payload.webhook_url,
+        client_id=client.id,
     )
 
     return JSONResponse(
@@ -105,3 +111,15 @@ async def update_webhook(
     session.add(client)
     await session.commit()
     return {"status": "success", "webhook_url": client.webhook_url}
+
+
+@router.post("/billing/checkout")
+async def create_checkout_session(
+    payload: CheckoutRequest,
+    client: Client = Depends(get_current_client),
+) -> dict:
+    """Mock an external checkout session generation (Stripe/Paystack)."""
+    mock_transaction_id = secrets.token_urlsafe(16)
+    return {
+        "checkout_url": f"https://checkout.paystack.com/{mock_transaction_id}"
+    }

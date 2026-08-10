@@ -16,7 +16,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.database import async_session_maker
 from src.core.security import validate_url_security
-from src.models.db_models import TimemarkOverride
+from src.models.db_models import Client, TimemarkOverride
 from src.models.schemas import (
     AnalysisResponse,
     PlaybackFeatures,
@@ -54,6 +54,20 @@ async def _check_timemark_override(video_id: str) -> TimemarkOverride | None:
         return None
 
 
+async def _increment_client_usage(client_id: int, simulated_hours: float) -> None:
+    """Increment the hours_used for a specific client."""
+    try:
+        async with async_session_maker() as session:
+            stmt = select(Client).where(Client.id == client_id)
+            res = await session.execute(stmt)
+            client = res.scalar_one_or_none()
+            if client:
+                client.hours_used += simulated_hours
+                await session.commit()
+    except Exception as e:
+        print(f"Failed to increment usage: {e}")
+
+
 def _build_analysis_response(video_id: str, elapsed: float, intro: dict, outro: dict) -> dict:
     """Assemble strict contractual AnalysisResponse Pydantic payload."""
     resp = AnalysisResponse(
@@ -88,6 +102,7 @@ async def process_video_task(
     video_url: str,
     video_id: str,
     webhook_url: str | None = None,
+    client_id: int | None = None,
 ) -> dict:
     """ARQ Worker task orchestrating video analysis while preserving Event Loop responsiveness."""
     _validate_task_urls(video_url, webhook_url)
@@ -117,6 +132,9 @@ async def process_video_task(
 
     if webhook_url:
         await _dispatch_webhook(webhook_url, payload)
+
+    if client_id is not None:
+        await _increment_client_usage(client_id, 0.4)
 
     return payload
 
