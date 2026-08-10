@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     api_contract_version: str = "2026-08"
     environment: str = "development"
     sentry_dsn: str | None = None
+    admin_secret_key: str = "super_secret_admin_key_for_demo_only"
 
 
 

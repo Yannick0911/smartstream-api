@@ -4,10 +4,12 @@ Provides administrative views for client accounts, audit logs, and timemark
 overrides zero-code management.
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from sqladmin import Admin, ModelView
+from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from src.core.config import settings
 from src.models.db_models import AuditLog, Client, TimemarkOverride
 
 
@@ -48,9 +50,32 @@ class TimemarkOverrideAdmin(ModelView, model=TimemarkOverride):
     icon = "fa-solid fa-sliders"
 
 
+class AdminAuth(AuthenticationBackend):
+    """Basic authentication backend for SQLAdmin using configuration secret."""
+
+    async def login(self, request: Request) -> bool:
+        """Handle login request and validate password."""
+        form = await request.form()
+        password = form.get("password")
+        if password == settings.admin_secret_key:
+            request.session.update({"token": "admin_session_active"})
+            return True
+        return False
+
+    async def logout(self, request: Request) -> bool:
+        """Handle logout request."""
+        request.session.clear()
+        return True
+
+    async def authenticate(self, request: Request) -> bool:
+        """Validate if the current session is authenticated."""
+        return "token" in request.session
+
+
 def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     """Instantiate and configure SQLAdmin dashboard on FastAPI application."""
-    admin = Admin(app, engine)
+    authentication_backend = AdminAuth(secret_key=settings.admin_secret_key)
+    admin = Admin(app, engine, authentication_backend=authentication_backend)
     admin.add_view(ClientAdmin)
     admin.add_view(AuditLogAdmin)
     admin.add_view(TimemarkOverrideAdmin)

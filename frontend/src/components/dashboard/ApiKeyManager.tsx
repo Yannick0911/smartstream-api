@@ -23,7 +23,7 @@ export default function ApiKeyManager() {
       setKey(newKey);
       setIsVisible(true);
       if (typeof window !== "undefined") {
-        localStorage.setItem("smartstream_api_key", newKey);
+        document.cookie = `smartstream_api_key=${newKey}; path=/; max-age=31536000; SameSite=Strict; Secure`;
       }
       toast.success("Clé générée avec succès");
     } catch (error) {

@@ -19,7 +19,8 @@ export default function BillingPage() {
     try {
       let apiKey = "";
       if (typeof window !== "undefined") {
-        apiKey = localStorage.getItem("smartstream_api_key") || "";
+        const match = document.cookie.match(/(?:^|; )smartstream_api_key=([^;]*)/);
+        apiKey = match ? match[1] : "";
       }
       
       if (!apiKey) {
