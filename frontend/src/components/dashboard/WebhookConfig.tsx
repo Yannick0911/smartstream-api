@@ -1,18 +1,37 @@
 "use client";
 
 import { useState } from "react";
+import { updateWebhook } from "../../lib/api";
+import { toast } from "sonner";
+import { handleApiError } from "../../lib/errorHandler";
 
 export default function WebhookConfig() {
   const [webhookUrl, setWebhookUrl] = useState("https://api.example-streaming.com/webhooks/smartstream");
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setStatus("loading");
-    // Simulate API call to save webhook
-    setTimeout(() => {
+    
+    let apiKey = "";
+    if (typeof window !== "undefined") {
+      apiKey = localStorage.getItem("smartstream_api_key") || "";
+    }
+    
+    if (!apiKey) {
+      toast.error("Veuillez d'abord générer une clé API.");
+      setStatus("idle");
+      return;
+    }
+
+    try {
+      await updateWebhook(apiKey, webhookUrl);
       setStatus("success");
+      toast.success("Webhook sauvegardé");
       setTimeout(() => setStatus("idle"), 3000);
-    }, 1500);
+    } catch (error) {
+      setStatus("idle");
+      handleApiError(error);
+    }
   };
 
   return (

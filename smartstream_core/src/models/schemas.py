@@ -17,6 +17,19 @@ class SubmitTaskRequest(BaseModel):
     )
 
 
+class ClientCreateResponse(BaseModel):
+    """Response returned upon successful client API key generation."""
+
+    api_key: str = Field(..., description="The generated secret API key.")
+    client_id: int = Field(..., description="The unique ID of the client.")
+
+
+class WebhookUpdateRequest(BaseModel):
+    """Payload to update the webhook URL for the current client."""
+
+    webhook_url: str = Field(..., description="The new webhook URL.")
+
+
 
 class TimeMarker(BaseModel):
     """Represents precise start/end markers in seconds with a confidence score."""

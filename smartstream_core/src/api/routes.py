@@ -1,13 +1,17 @@
 """API Routes - Analysis ingestion and task query endpoints."""
 
+import secrets
+
 from arq.jobs import Job, JobStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.dependencies import get_current_client
+from src.core.database import get_async_session
 from src.core.security import validate_url_security
 from src.models.db_models import Client
-from src.models.schemas import SubmitTaskRequest
+from src.models.schemas import ClientCreateResponse, SubmitTaskRequest, WebhookUpdateRequest
 
 router = APIRouter(prefix="/api/v1", tags=["Analysis"])
 
@@ -69,3 +73,35 @@ async def get_task_result(task_id: str, request: Request) -> dict:
         return {"task_id": task_id, "status": "completed", "result": job_result}
 
     return {"task_id": task_id, "status": str(job_status.value)}
+
+
+@router.post("/clients/register", status_code=status.HTTP_201_CREATED)
+async def register_client(
+    session: AsyncSession = Depends(get_async_session),
+) -> ClientCreateResponse:
+    """Register a new client and generate an API key."""
+    api_key = f"sk_prod_{secrets.token_urlsafe(32)}"
+    new_client = Client(api_key=api_key)
+    session.add(new_client)
+    await session.commit()
+    await session.refresh(new_client)
+
+    return ClientCreateResponse(api_key=new_client.api_key, client_id=new_client.id)
+
+
+@router.put("/clients/webhook")
+async def update_webhook(
+    payload: WebhookUpdateRequest,
+    client: Client = Depends(get_current_client),
+    session: AsyncSession = Depends(get_async_session),
+) -> dict:
+    """Update the authenticated client's webhook URL."""
+    if not validate_url_security(payload.webhook_url):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or untrusted webhook URL (SSRF violation).",
+        )
+    client.webhook_url = payload.webhook_url
+    session.add(client)
+    await session.commit()
+    return {"status": "success", "webhook_url": client.webhook_url}

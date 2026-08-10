@@ -7,6 +7,7 @@ from arq.jobs import JobStatus
 from fastapi.testclient import TestClient
 
 from src.api.dependencies import get_current_client
+from src.core.database import get_async_session
 from src.main import app
 from src.models.db_models import Client
 from src.workers.tasks import process_video_task
@@ -118,3 +119,47 @@ def test_validation_error_handler(mock_redis_pool):
         data = response.json()
         assert data["error"] == "Validation Error"
         assert "details" in data
+
+
+def test_register_client():
+    """Verify client registration returns a new API key."""
+    mock_session = AsyncMock()
+    mock_session.add = MagicMock()
+
+    async def mock_refresh(instance):
+        instance.id = 42
+
+    mock_session.refresh = AsyncMock(side_effect=mock_refresh)
+    app.dependency_overrides[get_async_session] = lambda: mock_session
+    
+    with TestClient(app) as client:
+        response = client.post("/api/v1/clients/register")
+        assert response.status_code == 201
+        data = response.json()
+        assert "api_key" in data
+        assert data["api_key"].startswith("sk_prod_")
+        assert data["client_id"] == 42
+        mock_session.add.assert_called_once()
+        mock_session.commit.assert_called_once()
+        mock_session.refresh.assert_called_once()
+
+    app.dependency_overrides.pop(get_async_session, None)
+
+
+def test_update_webhook():
+    """Verify webhook update succeeds for authenticated client."""
+    mock_session = AsyncMock()
+    mock_session.add = MagicMock()
+    app.dependency_overrides[get_async_session] = lambda: mock_session
+    
+    with TestClient(app) as client:
+        payload = {"webhook_url": "https://example.com/webhook"}
+        response = client.put("/api/v1/clients/webhook", json=payload)
+        
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "success"
+        assert data["webhook_url"] == "https://example.com/webhook"
+        mock_session.commit.assert_called_once()
+
+    app.dependency_overrides.pop(get_async_session, None)

@@ -4,9 +4,44 @@ const API_BASE_URL = "http://localhost:8000/api/v1";
  * Mocks generating an API key
  */
 export async function generateApiKey(): Promise<string> {
-  // Simulate network request
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return "sk_test_" + Math.random().toString(36).substring(2, 15);
+  const response = await fetch(`${API_BASE_URL}/clients/register`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to generate API key");
+  }
+
+  const data = await response.json();
+  return data.api_key;
+}
+
+/**
+ * Updates the webhook URL for a given API key
+ */
+export async function updateWebhook(apiKey: string, webhookUrl: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/clients/webhook`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-Key": apiKey
+    },
+    body: JSON.stringify({ webhook_url: webhookUrl })
+  });
+
+  if (!response.ok) {
+    let errorMessage = "Failed to update webhook";
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.error || errorData.detail || errorMessage;
+    } catch {
+      // Ignore
+    }
+    throw new Error(errorMessage);
+  }
 }
 
 /**

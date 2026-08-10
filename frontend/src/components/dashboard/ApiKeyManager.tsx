@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { generateApiKey } from "../../lib/api";
+import { toast } from "sonner";
 
 export default function ApiKeyManager() {
-  const [key, setKey] = useState("sk_prod_59b4e82c1a8f902d3e4b");
+  const [key, setKey] = useState("No key generated yet");
   const [isVisible, setIsVisible] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -15,11 +17,18 @@ export default function ApiKeyManager() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleGenerate = () => {
-    // Simulate API key generation
-    const newKey = "sk_prod_" + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    setKey(newKey);
-    setIsVisible(true);
+  const handleGenerate = async () => {
+    try {
+      const newKey = await generateApiKey();
+      setKey(newKey);
+      setIsVisible(true);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("smartstream_api_key", newKey);
+      }
+      toast.success("Clé générée avec succès");
+    } catch (error) {
+      toast.error("Échec de la génération de clé");
+    }
   };
 
   return (
