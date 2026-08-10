@@ -90,3 +90,31 @@ async def test_process_video_task_with_webhook():
         assert result["api_version"] == "2026-08"
         mock_post.assert_called_once()
         assert mock_post.call_args[0][0] == "https://example.com/webhook"
+
+
+def test_global_exception_handler():
+    """Verify unhandled exceptions are caught and return a 500 JSON response."""
+    @app.get("/api/v1/trigger-500")
+    def trigger_error():
+        raise Exception("Intentional crash")
+    
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/api/v1/trigger-500")
+        assert response.status_code == 500
+        data = response.json()
+        assert data["error"] == "Internal Server Error"
+        assert "message" in data
+
+
+def test_validation_error_handler(mock_redis_pool):
+    """Verify Pydantic validation errors return structured 422 JSON."""
+    with TestClient(app) as client:
+        app.state.redis_pool = mock_redis_pool
+        # Missing video_url which is required by SubmitTaskRequest
+        payload = {"video_id": "vid_123"}
+        response = client.post("/api/v1/analyze", json=payload)
+
+        assert response.status_code == 422
+        data = response.json()
+        assert data["error"] == "Validation Error"
+        assert "details" in data

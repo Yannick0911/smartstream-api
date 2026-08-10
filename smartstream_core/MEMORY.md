@@ -115,6 +115,7 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-09 | Lead Dev | Phase 3.3 | Assemblage final : Authentification X-API-Key, traçabilité AuditLog, overrides BDD et déchargement CPU-bound via `asyncio.to_thread()` (`test_integration.py`). |
 | 2026-08-09 | Lead Dev | Phase 4 | Création du workspace frontend Next.js (App Router, Tailwind, TypeScript), intégration du DemoWidget interactif et de la page vitrine B2B. |
 | 2026-08-09 | Lead Dev | Phase 9 | Configuration de l'intégration continue GitHub Actions (`ci.yml`), intégration Sentry (`sentry-sdk[fastapi]`) et ajout de `ruff`. |
+| 2026-08-10 | Staff Engineer | Phase 13 | Implémentation du Zero Trust (Exceptions globales), création du SDK JavaScript B2B Vanilla, et câblage HTTP Frontend (Next.js) <-> Backend (FastAPI). |
 
 
 

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from sentry_sdk.integrations.fastapi import FastApiIntegration
 
 from src.api.admin import setup_admin
+from src.api.exceptions import setup_exception_handlers
 from src.api.routes import router as api_router
 from src.core.config import settings
 from src.core.database import Base
@@ -65,6 +66,7 @@ app = FastAPI(
 
 app.include_router(api_router)
 setup_admin(app, db_engine)
+setup_exception_handlers(app)
 
 
 @app.get("/health", tags=["System"])

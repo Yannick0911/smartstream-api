@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartStream SDK Demo</title>
+    <style>
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 50px;
+        }
+        .video-container {
+            width: 800px;
+            max-width: 100%;
+            background-color: #000;
+            border: 1px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        video {
+            width: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>SmartStream B2B Player</h1>
+    <p>Integration Demo</p>
+
+    <div class="video-container">
+        <video id="player" controls>
+            <source src="https://test-video.smartstream.api/sample.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+        </video>
+    </div>
+
+    <script src="./smartstream-player.js"></script>
+    <script>
+        // Mock data to simulate API response since the video URL is a dummy
+        const mockSkipData = {
+            playback_features: {
+                skip_markers: {
+                    intro: { start: 5, end: 15, confidence_score: 95.0 }
+                }
+            }
+        };
+
+        const sdk = new SmartStreamSDK(
+            "sk_test_demo_key", 
+            "player", 
+            "vid_123", 
+            "http://localhost:8000/api/v1/results/mock_task_id"
+        );
+
+        // In a real scenario, we would do:
+        // sdk.init().then(data => sdk.attachTimeUpdate(data));
+        // For the demo without a backend CORS setup, we directly attach mock data
+        sdk.attachTimeUpdate(mockSkipData);
+    </script>
+</body>
+</html>

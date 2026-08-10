@@ -1,42 +1,31 @@
 "use client";
 
 import { useState } from "react";
-
-const MOCK_JSON_RESPONSE = {
-  api_version: "2026-08",
-  video_id: "demo_vid_8f9a2",
-  processing_time_seconds: 1.45,
-  playback_features: {
-    skip_markers: {
-      intro: {
-        start: 12.5,
-        end: 85.0,
-        confidence_score: 98.5
-      },
-      outro: {
-        start: 3200.0,
-        end: 3310.0,
-        confidence_score: 99.1
-      }
-    },
-    transitions: {
-      has_post_credits_scene: true,
-      post_credits_start: 3350.0
-    }
-  }
-};
+import { submitVideoForAnalysis, generateApiKey } from "../lib/api";
+import { handleApiError } from "../lib/errorHandler";
 
 export default function DemoWidget() {
   const [videoUrl, setVideoUrl] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [responseData, setResponseData] = useState<any>(null);
 
-  const handleAnalyze = () => {
+  const handleAnalyze = async () => {
     if (!videoUrl) return;
     setStatus("loading");
-    // Simulate network delay and processing
-    setTimeout(() => {
+    setResponseData(null);
+    try {
+      const apiKey = await generateApiKey();
+      const data = await submitVideoForAnalysis(videoUrl, apiKey);
+      setResponseData(data);
       setStatus("success");
-    }, 2000);
+    } catch (error) {
+      setStatus("idle");
+      handleApiError(error);
+    }
+  };
+
+  const loadSampleVideo = () => {
+    setVideoUrl("https://test-video.smartstream.api/sample.mp4");
   };
 
   return (
@@ -45,7 +34,7 @@ export default function DemoWidget() {
         <h3 className="text-xl font-semibold text-white mb-2">Test the API Instantly</h3>
         <p className="text-neutral-400 text-sm mb-4">Paste a video URL to see the skip markers payload generated in real-time.</p>
         
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row gap-3 mb-3">
           <input
             type="url"
             value={videoUrl}
@@ -68,12 +57,18 @@ export default function DemoWidget() {
             )}
           </button>
         </div>
+        <button 
+          onClick={loadSampleVideo}
+          className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
+        >
+          Essayer avec une vidéo d'exemple
+        </button>
       </div>
       
       <div className="bg-neutral-950 p-6">
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-mono text-neutral-500">JSON Response</span>
-          {status === "success" && <span className="text-xs font-medium text-green-400">200 OK</span>}
+          {status === "success" && <span className="text-xs font-medium text-green-400">202 Accepted</span>}
         </div>
         <div className="h-64 overflow-y-auto bg-black rounded-lg border border-neutral-800 p-4">
           {status === "idle" && (
@@ -86,12 +81,12 @@ export default function DemoWidget() {
               <div className="w-48 h-2 bg-neutral-800 rounded overflow-hidden">
                 <div className="h-full bg-blue-500 animate-pulse w-full"></div>
               </div>
-              <span className="text-neutral-500 font-mono text-xs">Analyzing audio/video tracks...</span>
+              <span className="text-neutral-500 font-mono text-xs">Sending to backend...</span>
             </div>
           )}
-          {status === "success" && (
+          {status === "success" && responseData && (
             <pre className="font-mono text-sm text-green-300">
-              <code>{JSON.stringify(MOCK_JSON_RESPONSE, null, 2)}</code>
+              <code>{JSON.stringify(responseData, null, 2)}</code>
             </pre>
           )}
         </div>

@@ -7,7 +7,8 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables or defaults."""
 
     redis_url: str = "redis://localhost:6379/0"
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/smartstream"
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5435/smartstream"
+
     api_title: str = "SmartStream API Core"
     api_version: str = "7.0.0"
     api_contract_version: str = "2026-08"
