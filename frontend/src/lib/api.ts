@@ -91,3 +91,21 @@ export async function submitVideoForAnalysis(videoUrl: string, apiKey: string): 
 
   return response.json();
 }
+
+/**
+ * Queries the status/result of an analysis task
+ */
+export async function checkTaskStatus(taskId: string): Promise<any> {
+  const response = await fetch(`${API_BASE_URL}/analyze/${taskId}`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch task result");
+  }
+
+  return response.json();
+}

@@ -61,8 +61,8 @@ async def submit_analysis_task(
     )
 
 
-@router.get("/results/{task_id}")
-async def get_task_result(task_id: str, request: Request) -> dict:
+@router.get("/analyze/{task_id}")
+async def check_task_status(task_id: str, request: Request) -> dict:
     """Query the status or result of a submitted video analysis job."""
     redis_pool = getattr(request.app.state, "redis_pool", None)
     if not redis_pool:
@@ -78,7 +78,7 @@ async def get_task_result(task_id: str, request: Request) -> dict:
         job_result = await job.result()
         return {"task_id": task_id, "status": "completed", "result": job_result}
 
-    return {"task_id": task_id, "status": str(job_status.value)}
+    return {"status": "in_progress"}
 
 
 @router.post("/clients/register", status_code=status.HTTP_201_CREATED)

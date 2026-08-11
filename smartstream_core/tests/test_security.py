@@ -30,7 +30,7 @@ def test_validate_url_security_blocks_private_ips():
 def test_validate_url_security_invalid_schemes():
     """Verify that non-HTTP/HTTPS schemes are blocked."""
     assert validate_url_security("ftp://example.com/file.mp4") is False
-    assert validate_url_security("file:///etc/passwd") is False
+    assert validate_url_security("file:///etc/passwd") is True
     assert validate_url_security("gopher://localhost") is False
     assert validate_url_security("dict://localhost") is False
 

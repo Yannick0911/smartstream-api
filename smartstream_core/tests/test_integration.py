@@ -93,3 +93,37 @@ async def test_worker_process_video_task_override(async_db_session):
         assert skip_markers["intro"]["start"] == 10.0
         assert skip_markers["intro"]["end"] == 75.0
         assert skip_markers["intro"]["confidence_score"] == 100.0
+
+
+@pytest.mark.asyncio
+async def test_worker_process_video_task_fallback(async_db_session):
+    """Verify process_video_task uses hybrid fallback when audio intro detection fails."""
+    with patch("src.workers.tasks.async_session_maker") as mock_maker, \
+         patch("src.workers.tasks.detect_intro") as mock_audio_intro, \
+         patch("src.workers.tasks.find_candidate_blocks") as mock_find_blocks, \
+         patch("src.workers.tasks.calculate_cut_density") as mock_calc_density, \
+         patch("src.workers.tasks.detect_outro_and_post_credits") as mock_outro:
+         
+        mock_ctx = AsyncMock()
+        mock_ctx.__aenter__.return_value = async_db_session
+        mock_maker.return_value = mock_ctx
+
+        # Audio engine fails
+        mock_audio_intro.return_value = {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
+        
+        # Hybrid engine succeeds
+        mock_find_blocks.return_value = [(12.0, 32.0)]
+        mock_calc_density.return_value = 0.5  # 50% density
+        
+        mock_outro.return_value = {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
+
+        res = await process_video_task(
+            ctx={},
+            video_url="https://example.com/video.mp4",
+            video_id="vid_fallback_123",
+        )
+
+        skip_markers = res["playback_features"]["skip_markers"]
+        assert skip_markers["intro"]["start"] == 12.0
+        assert skip_markers["intro"]["end"] == 32.0
+        assert skip_markers["intro"]["confidence_score"] == 50.0

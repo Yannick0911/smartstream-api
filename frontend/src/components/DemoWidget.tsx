@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { submitVideoForAnalysis, generateApiKey } from "../lib/api";
+import { submitVideoForAnalysis, generateApiKey, checkTaskStatus } from "../lib/api";
 import { handleApiError } from "../lib/errorHandler";
 
 export default function DemoWidget() {
@@ -15,9 +15,36 @@ export default function DemoWidget() {
     setResponseData(null);
     try {
       const apiKey = await generateApiKey();
-      const data = await submitVideoForAnalysis(videoUrl, apiKey);
-      setResponseData(data);
-      setStatus("success");
+      const initialResp = await submitVideoForAnalysis(videoUrl, apiKey);
+      setResponseData(initialResp);
+      
+      const taskId = initialResp.task_id;
+      if (taskId) {
+        // Poll for task completion up to 120 attempts (4 minutes at 2s interval)
+        let attempts = 0;
+        const interval = setInterval(async () => {
+          attempts++;
+          try {
+            const resultResp = await checkTaskStatus(taskId);
+            if (resultResp.status === "completed") {
+              setResponseData(resultResp);
+              clearInterval(interval);
+              setStatus("success");
+            } else if (attempts >= 120) {
+              clearInterval(interval);
+              setStatus("success"); // or error
+            } else {
+              setResponseData(resultResp); // show in_progress
+            }
+          } catch (err) {
+            clearInterval(interval);
+            setStatus("idle");
+            handleApiError(err);
+          }
+        }, 2000);
+      } else {
+        setStatus("success");
+      }
     } catch (error) {
       setStatus("idle");
       handleApiError(error);
@@ -36,10 +63,10 @@ export default function DemoWidget() {
         
         <div className="flex flex-col sm:flex-row gap-3 mb-3">
           <input
-            type="url"
+            type="text"
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="https://example.com/movie.mp4"
+            placeholder="https://example.com/movie.mp4 ou file:///home/..."
             className="flex-1 bg-neutral-950 border border-neutral-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
           />
           <button

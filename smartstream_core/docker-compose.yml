@@ -1,29 +1,26 @@
 version: '3.8'
 
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: smartstream_redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    restart: always
-
   postgres:
     image: postgres:15-alpine
-    container_name: smartstream_postgres
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: smartstream
     ports:
       - "5435:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    restart: always
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
 
 volumes:
-  redis_data:
   postgres_data:
+  redis_data:

@@ -5,7 +5,11 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 from src.services.audio_engine import detect_intro, extract_audio
-from src.services.vision_engine import detect_outro_and_post_credits
+from src.services.vision_engine import (
+    calculate_cut_density,
+    detect_outro_and_post_credits,
+    find_candidate_blocks,
+)
 
 
 def test_extract_audio_success():
@@ -55,8 +59,7 @@ def test_detect_outro_and_post_credits(mock_reader_cls, mock_video_capture_cls):
     mock_cap.read.side_effect = [
         (True, dummy_frame),
         (True, dummy_frame),
-        (False, None),
-    ]
+    ] + [(False, None)] * 20
     mock_video_capture_cls.return_value = mock_cap
 
     mock_reader = MagicMock()
@@ -69,3 +72,36 @@ def test_detect_outro_and_post_credits(mock_reader_cls, mock_video_capture_cls):
     assert "start" in res
     assert "has_post_credits_scene" in res
     assert mock_cap.release.called
+
+
+@patch("subprocess.run")
+def test_find_candidate_blocks(mock_run):
+    """Verify find_candidate_blocks parses ffmpeg stderr."""
+    mock_res = MagicMock()
+    mock_res.stderr = "black_end: 15.0\nsilence_end: 15.0\nblack_end: 45.0"
+    mock_run.return_value = mock_res
+    
+    blocks = find_candidate_blocks("fake.mp4", 60)
+    assert len(blocks) == 2
+    assert blocks[0] == (0.0, 15.0)
+    assert blocks[1] == (15.0, 45.0)
+
+@patch("cv2.VideoCapture")
+def test_calculate_cut_density(mock_video_capture_cls):
+    """Verify calculate_cut_density compares histograms."""
+    mock_cap = MagicMock()
+    mock_cap.isOpened.return_value = True
+    mock_cap.get.return_value = 5000.0
+    
+    dummy_frame1 = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    dummy_frame2 = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    dummy_frame2[:, :, 2] = 255  # Red channel -> completely red
+    mock_cap.read.side_effect = [
+        (True, dummy_frame1),
+        (True, dummy_frame2),
+        (False, None)
+    ]
+    mock_video_capture_cls.return_value = mock_cap
+    
+    density = calculate_cut_density("fake.mp4", 0.0, 10.0)
+    assert density > 0.0

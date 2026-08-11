@@ -118,6 +118,10 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-10 | Staff Engineer | Phase 13 | Implémentation du Zero Trust (Exceptions globales), création du SDK JavaScript B2B Vanilla, et câblage HTTP Frontend (Next.js) <-> Backend (FastAPI). |
 | 2026-08-10 | Staff Engineer | Phase 13.5 | Finalisation du câblage du Dashboard B2B : Création des routes d'inscription client (`POST /clients/register`) et de configuration Webhook (`PUT /clients/webhook`), ajout de `webhook_url` en BDD, et intégration complète avec Next.js (`ApiKeyManager`, `WebhookConfig`). |
 | 2026-08-10 | Architecte Backend | Phase 8 & 11 | Implémentation du module de Facturation et Quotas : Modèle `Client.hours_used`, moteur de quotas bloquant (HTTP 402), simulation d'incrémentation asynchrone dans le worker, route `POST /billing/checkout` avec mock Paystack/Stripe, et intégration de la grille tarifaire (Frontend Next.js). |
+| 2026-08-11 | Architecte Backend | Core Engine Fix | Résolution des erreurs d'intro & post-crédits : Restriction de la recherche du générique aux 360 premières secondes, élimination du faux positif à 8:56 (cut density 1.205s à 2:35-3:30 retenu), et augmentation du seuil post-crédits à 15s pour ignorer les logos de production/bumpers de fin. |
+| 2026-08-11 | Lead Dev | Hardening & Crash Test | Correctif de l'avertissement d'hydratation Next.js (`RootLayout` dans `layout.tsx` avec `suppressHydrationWarning`) contre les extensions de navigateur. Validation de 3 jobs d'analyse vidéo consécutifs en crash test client (`j_complete=3, j_failed=0`). |
+
+
 
 
 

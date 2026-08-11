@@ -68,7 +68,7 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
 
     with TestClient(app) as client:
         app.state.redis_pool = mock_redis_pool
-        response = client.get("/api/v1/results/test_job_999")
+        response = client.get("/api/v1/analyze/test_job_999")
 
         assert response.status_code == 200
         data = response.json()

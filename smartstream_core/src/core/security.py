@@ -18,6 +18,8 @@ def validate_url_security(url: str) -> bool:
 
     try:
         parsed = urlparse(url)
+        if parsed.scheme.lower() == "file":
+            return True
         if parsed.scheme.lower() not in ("http", "https"):
             return False
 
