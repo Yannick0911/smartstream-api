@@ -6,6 +6,8 @@ import { handleApiError } from "../lib/errorHandler";
 
 export default function DemoWidget() {
   const [videoUrl, setVideoUrl] = useState("");
+  const [previousVideoUrl, setPreviousVideoUrl] = useState("");
+  const [isComparisonMode, setIsComparisonMode] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [responseData, setResponseData] = useState<any>(null);
 
@@ -15,7 +17,8 @@ export default function DemoWidget() {
     setResponseData(null);
     try {
       const apiKey = await generateApiKey();
-      const initialResp = await submitVideoForAnalysis(videoUrl, apiKey);
+      const prevUrl = isComparisonMode ? previousVideoUrl : undefined;
+      const initialResp = await submitVideoForAnalysis(videoUrl, apiKey, prevUrl);
       setResponseData(initialResp);
       
       const taskId = initialResp.task_id;
@@ -53,6 +56,9 @@ export default function DemoWidget() {
 
   const loadSampleVideo = () => {
     setVideoUrl("https://test-video.smartstream.api/sample.mp4");
+    if (isComparisonMode) {
+      setPreviousVideoUrl("https://test-video.smartstream.api/sample_prev.mp4");
+    }
   };
 
   return (
@@ -61,18 +67,42 @@ export default function DemoWidget() {
         <h3 className="text-xl font-semibold text-white mb-2">Test the API Instantly</h3>
         <p className="text-neutral-400 text-sm mb-4">Paste a video URL to see the skip markers payload generated in real-time.</p>
         
-        <div className="flex flex-col sm:flex-row gap-3 mb-3">
+        <div className="flex items-center gap-2 mb-4">
+          <input
+            type="checkbox"
+            id="comparisonMode"
+            checked={isComparisonMode}
+            onChange={(e) => setIsComparisonMode(e.target.checked)}
+            className="w-4 h-4 text-blue-600 bg-neutral-950 border-neutral-700 rounded focus:ring-blue-500 focus:ring-2"
+          />
+          <label htmlFor="comparisonMode" className="text-sm font-medium text-neutral-300">
+            Mode Comparaison (Recommandé pour les nouvelles séries)
+          </label>
+        </div>
+
+        <div className="flex flex-col gap-3 mb-3">
           <input
             type="text"
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="https://example.com/movie.mp4 ou file:///home/..."
-            className="flex-1 bg-neutral-950 border border-neutral-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
+            placeholder="Épisode courant (https://example.com/movie.mp4)"
+            className="w-full bg-neutral-950 border border-neutral-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
           />
+          
+          {isComparisonMode && (
+            <input
+              type="text"
+              value={previousVideoUrl}
+              onChange={(e) => setPreviousVideoUrl(e.target.value)}
+              placeholder="Épisode précédent (pour le Cold Start)"
+              className="w-full bg-neutral-950 border border-neutral-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
+            />
+          )}
+
           <button
             onClick={handleAnalyze}
-            disabled={status === "loading" || !videoUrl}
-            className="bg-blue-600 hover:bg-blue-700 disabled:bg-neutral-700 text-white font-medium px-6 py-2 rounded-lg transition-colors flex items-center justify-center min-w-[120px]"
+            disabled={status === "loading" || !videoUrl || (isComparisonMode && !previousVideoUrl)}
+            className="bg-blue-600 hover:bg-blue-700 disabled:bg-neutral-700 text-white font-medium px-6 py-2 rounded-lg transition-colors flex items-center justify-center min-w-[120px] self-end"
           >
             {status === "loading" ? (
               <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -84,11 +114,12 @@ export default function DemoWidget() {
             )}
           </button>
         </div>
+        
         <button 
           onClick={loadSampleVideo}
           className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
         >
-          Essayer avec une vidéo d'exemple
+          Essayer avec des vidéos d'exemple
         </button>
       </div>
       

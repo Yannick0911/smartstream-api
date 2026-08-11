@@ -15,6 +15,9 @@ class SubmitTaskRequest(BaseModel):
     webhook_url: str | None = Field(
         default=None, description="Optional customer endpoint for asynchronous JSON result delivery."
     )
+    previous_video_url: str | None = Field(
+        default=None, description="Optional previous episode URL for cold-start audio fingerprinting."
+    )
 
 
 class ClientCreateResponse(BaseModel):

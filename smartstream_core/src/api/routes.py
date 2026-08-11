@@ -53,6 +53,7 @@ async def submit_analysis_task(
         video_id=payload.video_id,
         webhook_url=payload.webhook_url,
         client_id=client.id,
+        previous_video_url=payload.previous_video_url,
     )
 
     return JSONResponse(

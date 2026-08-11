@@ -130,9 +130,13 @@ async def process_video_task(
     video_id: str,
     webhook_url: str | None = None,
     client_id: int | None = None,
+    previous_video_url: str | None = None,
 ) -> dict:
     """ARQ Worker task orchestrating video analysis with Cache and non-blocking threads."""
     _validate_task_urls(video_url, webhook_url)
+    if previous_video_url:
+        _validate_task_urls(previous_video_url, None)
+
     start_time = time.time()
 
     # Step A: Check DB for manual administrative override
@@ -146,7 +150,6 @@ async def process_video_task(
         return payload
 
     # Step B: Check Global Hash Cache (Anti-Cold Start)
-    # Using video_id as a proxy for series_name in this context for demonstration
     cache = await _check_global_cache(video_id)
     if cache:
         try:
@@ -161,6 +164,7 @@ async def process_video_task(
     # Step C & D: Offload CPU-bound engines to worker threads (asyncio.to_thread)
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_video_path = os.path.join(temp_dir, "input_media.mp4")
+        temp_prev_path = os.path.join(temp_dir, "prev_media.mp4") if previous_video_url else None
         
         parsed_url = urlparse(video_url)
         if parsed_url.scheme.lower() == "file":
@@ -168,8 +172,16 @@ async def process_video_task(
         else:
             with open(temp_video_path, "wb") as f:
                 f.write(b"")
+                
+        if previous_video_url:
+            prev_parsed = urlparse(previous_video_url)
+            if prev_parsed.scheme.lower() == "file":
+                shutil.copy2(prev_parsed.path, temp_prev_path)
+            else:
+                with open(temp_prev_path, "wb") as f:
+                    f.write(b"")
 
-        intro_res = await asyncio.to_thread(detect_intro, temp_video_path, None)
+        intro_res = await asyncio.to_thread(detect_intro, temp_video_path, temp_prev_path)
         outro_res = await asyncio.to_thread(detect_outro_and_post_credits, temp_video_path)
 
     elapsed = time.time() - start_time

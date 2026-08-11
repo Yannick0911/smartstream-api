@@ -68,14 +68,19 @@ export async function createCheckoutSession(apiKey: string, planId: string): Pro
 /**
  * Submits a video URL for analysis
  */
-export async function submitVideoForAnalysis(videoUrl: string, apiKey: string): Promise<any> {
+export async function submitVideoForAnalysis(videoUrl: string, apiKey: string, previousVideoUrl?: string): Promise<any> {
+  const body: any = { video_url: videoUrl, video_id: `vid_${Date.now()}` };
+  if (previousVideoUrl) {
+    body.previous_video_url = previousVideoUrl;
+  }
+
   const response = await fetch(`${API_BASE_URL}/analyze`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-API-Key": apiKey
     },
-    body: JSON.stringify({ video_url: videoUrl, video_id: `vid_${Date.now()}` })
+    body: JSON.stringify(body)
   });
 
   if (!response.ok) {
