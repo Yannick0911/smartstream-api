@@ -25,8 +25,9 @@ def generate_audio_fingerprint(video_url: str) -> list[int]:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            timeout=45.0  # DevSecOps: Zombie Process Prevention
         )
-    except (subprocess.SubprocessError, OSError):
+    except (subprocess.SubprocessError, OSError, subprocess.TimeoutExpired):
         return []
 
     # Parse output: FINGERPRINT=123,456,...
@@ -45,8 +46,8 @@ def smith_waterman(seq1: list[int], seq2: list[int]) -> tuple[float, float, floa
         return 0.0, 0.0, 0.0
 
     match_score = 2
-    mismatch_penalty = -1
-    gap_penalty = -1
+    mismatch_penalty = -2
+    gap_penalty = -2
 
     a1 = np.array(seq1, dtype=np.uint32)
     a2 = np.array(seq2, dtype=np.uint32)
@@ -62,8 +63,8 @@ def smith_waterman(seq1: list[int], seq2: list[int]) -> tuple[float, float, floa
     x = x + (x >> 16)
     distances = x & 0x0000003F
 
-    # Chromaprint robust match if bit error < 12
-    scores = np.where(distances <= 12, match_score, mismatch_penalty)
+    # Chromaprint robust match if bit error <= 10 (tighter constraint)
+    scores = np.where(distances <= 10, match_score, mismatch_penalty)
 
     # Dynamic Programming
     H = np.zeros((n + 1, m + 1), dtype=np.int32)
@@ -107,6 +108,9 @@ def smith_waterman(seq1: list[int], seq2: list[int]) -> tuple[float, float, floa
 
     expected_score = (end_idx - start_idx) * match_score
     confidence = min(100.0, max(0.0, (max_score / (expected_score + 1e-6)) * 100.0))
+
+    if confidence < 60.0:
+        return 0.0, 0.0, 0.0
 
     return start_time, end_time, round(confidence, 1)
 

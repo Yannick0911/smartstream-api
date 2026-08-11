@@ -61,24 +61,21 @@ def extract_phash_sequence(video_url: str, start_time: float, duration: float) -
     return hashes
 
 
-def find_exact_cut(video_url: str, approximate_time: float) -> float:
-    """Extract a 3-second window at 24 FPS to find the exact cut via cv2.absdiff."""
+def find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) -> float:
+    """Extract frames dynamically at 24 FPS to find the exact cut via cv2.absdiff."""
     if not video_url:
-        return approximate_time
+        return start_window
 
-    start_window = max(0.0, approximate_time - 1.5)
     cmd = [
-        "ffmpeg", "-y", "-ss", str(start_window), "-t", "3", "-i", video_url,
+        "ffmpeg", "-y", "-ss", str(start_window), "-t", str(duration), "-i", video_url,
         "-vf", "fps=24,scale=320:180", "-f", "image2pipe", "-pix_fmt", "rgb24", "-vcodec", "rawvideo", "-"
     ]
 
-    max_diff = 0.0
-    best_frame_idx = 0
+    scores = []
     try:
         proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         frame_size = 320 * 180 * 3
         prev_gray = None
-        frame_idx = 0
 
         assert proc.stdout is not None
         while True:
@@ -93,25 +90,30 @@ def find_exact_cut(video_url: str, approximate_time: float) -> float:
                 diff = cv2.absdiff(gray, prev_gray)
                 _, thresh = cv2.threshold(diff, 30, 255, cv2.THRESH_BINARY)
                 score = float(np.sum(thresh)) / 255.0  # type: ignore
-                if score > max_diff:
-                    max_diff = score
-                    best_frame_idx = frame_idx
+                scores.append(score)
 
             prev_gray = gray
-            frame_idx += 1
             
-        proc.wait(timeout=5)
+        proc.wait(timeout=duration + 15.0)
     except Exception:
-        return approximate_time
+        return start_window
     finally:
         if 'proc' in locals() and proc.poll() is None:
             proc.kill()
             proc.wait()
 
-    if max_diff > 100.0:  # Threshold for a noticeable cut
-        return round(start_window + (best_frame_idx / 24.0), 3)
+    if not scores:
+        return start_window
+
+    median_score = np.median(scores)
+    # Dynamic threshold: 5x the median movement, and a baseline noise filter
+    threshold = max(median_score * 5.0, 1000.0)
     
-    return approximate_time
+    for i, score in enumerate(scores):
+        if score > threshold:
+            return round(start_window + (i / 24.0), 3)
+            
+    return start_window
 
 
 def detect_post_credits_bimodal(video_url: str, start_time: float, duration: float) -> bool:
@@ -135,9 +137,13 @@ def detect_post_credits_bimodal(video_url: str, start_time: float, duration: flo
                 break
             arr = np.frombuffer(raw_frame, dtype=np.uint8)
             luminance_vals.append(float(np.mean(arr)))
-        proc_v.wait(timeout=10)
+        proc_v.wait(timeout=duration + 15.0)
     except Exception:
         pass
+    finally:
+        if 'proc_v' in locals() and proc_v.poll() is None:
+            proc_v.kill()
+            proc_v.wait()
 
     cmd_aud = [
         "ffmpeg", "-y", "-ss", str(start_time), "-t", str(duration), "-i", video_url,
@@ -147,7 +153,7 @@ def detect_post_credits_bimodal(video_url: str, start_time: float, duration: flo
     
     audio_rms = []
     try:
-        res_a = subprocess.run(cmd_aud, shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        res_a = subprocess.run(cmd_aud, shell=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=duration + 15.0)
         for line in res_a.stderr.splitlines():
             if "RMS_level=" in line:
                 val = line.split("=")[-1]
@@ -179,7 +185,7 @@ def get_video_duration(video_url: str) -> float:
     """Safely extract video duration using ffprobe."""
     try:
         cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_url]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=True)
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=True, timeout=15.0)
         return float(res.stdout.strip())
     except Exception:
         return 0.0
@@ -199,8 +205,8 @@ def detect_outro_and_post_credits(video_path: str) -> dict:
     # Heuristic: Credits often start ~5-10% from the end, or 60s before end
     approx_credits_start = max(0.0, duration - 60.0)
     
-    # Refine cut using our absdiff engine
-    exact_start = find_exact_cut(video_path, approx_credits_start)
+    # Refine cut using our dynamic threshold absdiff engine over the entire 60s window
+    exact_start = find_exact_cut(video_path, approx_credits_start, duration=60.0)
     
     # Check post-credits scene using Bimodal Energy
     post_credits_duration = duration - exact_start
