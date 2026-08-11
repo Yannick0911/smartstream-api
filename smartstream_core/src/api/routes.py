@@ -63,7 +63,11 @@ async def submit_analysis_task(
 
 
 @router.get("/analyze/{task_id}")
-async def check_task_status(task_id: str, request: Request) -> dict:
+async def check_task_status(
+    task_id: str, 
+    request: Request,
+    client: Client = Depends(get_current_client),
+) -> dict:
     """Query the status or result of a submitted video analysis job."""
     redis_pool = getattr(request.app.state, "redis_pool", None)
     if not redis_pool:

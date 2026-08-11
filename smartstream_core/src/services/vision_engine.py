@@ -43,6 +43,7 @@ def extract_phash_sequence(video_url: str, start_time: float, duration: float) -
             bufsize=10**8
         )
         frame_size = 320 * 180 * 3
+        assert proc.stdout is not None
         while True:
             raw_frame = proc.stdout.read(frame_size)
             if len(raw_frame) != frame_size:
@@ -79,6 +80,7 @@ def find_exact_cut(video_url: str, approximate_time: float) -> float:
         prev_gray = None
         frame_idx = 0
 
+        assert proc.stdout is not None
         while True:
             raw_frame = proc.stdout.read(frame_size)
             if len(raw_frame) != frame_size:
@@ -90,7 +92,7 @@ def find_exact_cut(video_url: str, approximate_time: float) -> float:
             if prev_gray is not None:
                 diff = cv2.absdiff(gray, prev_gray)
                 _, thresh = cv2.threshold(diff, 30, 255, cv2.THRESH_BINARY)
-                score = np.sum(thresh) / 255.0
+                score = float(np.sum(thresh)) / 255.0  # type: ignore
                 if score > max_diff:
                     max_diff = score
                     best_frame_idx = frame_idx
@@ -126,6 +128,7 @@ def detect_post_credits_bimodal(video_url: str, start_time: float, duration: flo
     try:
         proc_v = subprocess.Popen(cmd_vid, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         frame_size = 32 * 32
+        assert proc_v.stdout is not None
         while True:
             raw_frame = proc_v.stdout.read(frame_size)
             if len(raw_frame) != frame_size:

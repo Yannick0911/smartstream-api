@@ -1,0 +1,13 @@
+src/api/exceptions.py:32: error: Argument 2 to "add_exception_handler" of "Starlette" has incompatible type "Callable[[Request[State], RequestValidationError], Coroutine[Any, Any, JSONResponse]]"; expected "Callable[[Request[State], Exception], Response | Awaitable[Response]] | Callable[[WebSocket[State], Exception], Awaitable[None]]"  [arg-type]
+src/services/hls_parser.py:8: error: Library stubs not installed for "m3u8"  [import-untyped]
+src/services/hls_parser.py:8: note: Hint: "python3 -m pip install types-m3u8"
+src/services/hls_parser.py:8: note: (or run "mypy --install-types" to install all missing stub packages)
+src/services/hls_parser.py:8: note: See https://mypy.readthedocs.io/en/stable/running_mypy.html#missing-imports
+src/main.py:99: error: Argument 2 to "add_exception_handler" of "Starlette" has incompatible type "Callable[[Request[State], RateLimitExceeded], Response]"; expected "Callable[[Request[State], Exception], Response | Awaitable[Response]] | Callable[[WebSocket[State], Exception], Awaitable[None]]"  [arg-type]
+src/services/vision_engine.py:47: error: Item "None" of "IO[Any] | None" has no attribute "read"  [union-attr]
+src/services/vision_engine.py:83: error: Item "None" of "IO[Any] | None" has no attribute "read"  [union-attr]
+src/services/vision_engine.py:93: error: Unsupported operand types for / ("generic" and "float")  [operator]
+src/services/vision_engine.py:130: error: Item "None" of "IO[Any] | None" has no attribute "read"  [union-attr]
+src/workers/tasks.py:179: error: Value of type variable "_StrPathT" of "copy2" cannot be "str | None"  [type-var]
+src/workers/tasks.py:181: error: Argument 1 to "open" has incompatible type "str | None"; expected "int | str | bytes | PathLike[str] | PathLike[bytes]"  [arg-type]
+Found 9 errors in 5 files (checked 18 source files)

@@ -5,7 +5,7 @@ and enforces 20MB segment limits and timeout to prevent Zip Bombs.
 """
 
 import httpx
-import m3u8
+import m3u8  # type: ignore
 import os
 from urllib.parse import urljoin
 from src.core.security import validate_hls_manifest_urls

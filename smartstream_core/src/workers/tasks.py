@@ -174,6 +174,7 @@ async def process_video_task(
                 f.write(b"")
                 
         if previous_video_url:
+            assert temp_prev_path is not None
             prev_parsed = urlparse(previous_video_url)
             if prev_parsed.scheme.lower() == "file":
                 shutil.copy2(prev_parsed.path, temp_prev_path)
