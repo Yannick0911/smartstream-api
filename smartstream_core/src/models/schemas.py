@@ -1,7 +1,7 @@
 """Pydantic Schemas - Data Transfer Objects (DTO) & Contractual Specs.
 
 Defines input payload models and output AnalysisResponse matching the exact
-contractual JSON structure specified in the SmartStream API framing manifesto.
+contractual JSON structure specified in the SmartStream API Netflix-like manifesto.
 """
 
 from pydantic import BaseModel, Field
@@ -36,46 +36,27 @@ class CheckoutRequest(BaseModel):
     plan_id: str = Field(..., description="The ID of the plan (e.g., 'individual', 'growth').")
 
 
+class TimestampMarker(BaseModel):
+    """Represents a precise marker with availability and label."""
 
-class TimeMarker(BaseModel):
-    """Represents precise start/end markers in seconds with a confidence score."""
-
+    available: bool = Field(..., description="Is this marker available?")
     start: float = Field(..., ge=0.0, description="Start timestamp in seconds.")
     end: float = Field(..., ge=0.0, description="End timestamp in seconds.")
-    confidence_score: float = Field(
-        ..., ge=0.0, le=100.0, description="Algorithm confidence score percentage (0-100)."
-    )
+    label: str = Field(..., description="UI label for the marker.")
 
 
-class SkipMarkers(BaseModel):
-    """Container for intro and outro temporal markers."""
+class TimestampsContainer(BaseModel):
+    """Container for intro, credits, and post-credits temporal markers."""
 
-    intro: TimeMarker
-    outro: TimeMarker
-
-
-class Transitions(BaseModel):
-    """Container for post-credit scene indicators and transition markers."""
-
-    has_post_credits_scene: bool = Field(
-        default=False, description="Flag indicating if a post-credit scene was detected."
-    )
-    post_credits_start: float | None = Field(
-        default=None, ge=0.0, description="Timestamp in seconds where the post-credit scene starts."
-    )
-
-
-class PlaybackFeatures(BaseModel):
-    """Top-level container for all playback markers and transitions."""
-
-    skip_markers: SkipMarkers
-    transitions: Transitions
+    skip_intro: TimestampMarker
+    skip_credits: TimestampMarker
+    post_credits_scene: TimestampMarker
 
 
 class AnalysisResponse(BaseModel):
-    """Strict contractual JSON response returned by SmartStream API."""
+    """Strict contractual JSON response returned by SmartStream API (Netflix-like)."""
 
-    api_version: str = Field(..., description="API version identifier (YYYY-MM).")
     video_id: str = Field(..., description="Unique video asset identifier.")
-    processing_time_seconds: float = Field(..., ge=0.0, description="Total execution time in seconds.")
-    playback_features: PlaybackFeatures
+    duration_seconds: float = Field(..., ge=0.0, description="Total video duration in seconds.")
+    timestamps: TimestampsContainer
+    next_episode_trigger: float = Field(..., ge=0.0, description="Trigger for next episode countdown.")

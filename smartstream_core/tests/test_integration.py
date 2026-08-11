@@ -89,10 +89,11 @@ async def test_worker_process_video_task_override(async_db_session):
         )
 
         assert res["video_id"] == "vid_override_999"
-        skip_markers = res["playback_features"]["skip_markers"]
-        assert skip_markers["intro"]["start"] == 10.0
-        assert skip_markers["intro"]["end"] == 75.0
-        assert skip_markers["intro"]["confidence_score"] == 100.0
+        timestamps = res["timestamps"]
+        assert timestamps["skip_intro"]["start"] == 10.0
+        assert timestamps["skip_intro"]["end"] == 75.0
+        assert timestamps["skip_intro"]["available"] is True
+
 
 
 @pytest.mark.asyncio
@@ -124,9 +125,9 @@ async def test_worker_process_video_task_cache(async_db_session):
             video_id="vid_cache_123",
         )
 
-        skip_markers = res["playback_features"]["skip_markers"]
-        assert skip_markers["intro"]["start"] == 5.0
-        assert skip_markers["intro"]["end"] == 20.0
+        timestamps = res["timestamps"]
+        assert timestamps["skip_intro"]["start"] == 5.0
+        assert timestamps["skip_intro"]["end"] == 20.0
         assert "next_episode_trigger" in res
         assert res["next_episode_trigger"] == 105.0
 

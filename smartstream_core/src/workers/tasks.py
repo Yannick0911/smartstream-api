@@ -22,10 +22,8 @@ from src.core.security import validate_url_security
 from src.models.db_models import Client, TimemarkOverride, AudioFingerprint
 from src.models.schemas import (
     AnalysisResponse,
-    PlaybackFeatures,
-    SkipMarkers,
-    TimeMarker,
-    Transitions,
+    TimestampsContainer,
+    TimestampMarker,
 )
 from src.services.audio_engine import detect_intro
 from src.services.vision_engine import detect_outro_and_post_credits
@@ -90,36 +88,40 @@ def _build_analysis_response(video_id: str, elapsed: float, intro: dict, outro: 
     
     # Calculate next_episode_trigger as 5 seconds after credits start
     credits_start = outro["start"]
-    next_episode_trigger = round(credits_start + 5.0, 3)
+    credits_available = credits_start > 0.0
+    next_episode_trigger = round(credits_start + 5.0, 3) if credits_available else 0.0
+    
+    # Post-credits logic
+    post_credits_available = outro.get("has_post_credits_scene", False)
+    post_credits_start = outro.get("post_credits_start") or 0.0
+    post_credits_end = outro["end"] if post_credits_available else 0.0
 
     resp = AnalysisResponse(
-        api_version=settings.api_contract_version,
         video_id=video_id,
-        processing_time_seconds=round(elapsed, 2),
-
-        playback_features=PlaybackFeatures(
-            skip_markers=SkipMarkers(
-                intro=TimeMarker(
-                    start=intro["start"],
-                    end=intro["end"],
-                    confidence_score=intro["confidence_score"],
-                ),
-                outro=TimeMarker(
-                    start=outro["start"],
-                    end=outro["end"],
-                    confidence_score=outro["confidence_score"],
-                ),
+        duration_seconds=outro["end"],
+        timestamps=TimestampsContainer(
+            skip_intro=TimestampMarker(
+                available=intro["start"] > 0.0,
+                start=intro["start"],
+                end=intro["end"],
+                label="Passer l'intro"
             ),
-            transitions=Transitions(
-                has_post_credits_scene=outro.get("has_post_credits_scene", False),
-                post_credits_start=outro.get("post_credits_start"),
+            skip_credits=TimestampMarker(
+                available=credits_available,
+                start=credits_start,
+                end=outro["end"],
+                label="Passer le générique"
             ),
+            post_credits_scene=TimestampMarker(
+                available=post_credits_available,
+                start=post_credits_start,
+                end=post_credits_end,
+                label="Scène additionnelle"
+            )
         ),
+        next_episode_trigger=next_episode_trigger
     )
-    dumped = resp.model_dump()
-    # Add next_episode_trigger dynamically since we modified the contract conceptually
-    dumped["next_episode_trigger"] = next_episode_trigger
-    return dumped
+    return resp.model_dump()
 
 
 async def process_video_task(

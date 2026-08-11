@@ -63,7 +63,7 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
     """Verify GET /api/v1/results/{task_id} returns completed result."""
     job_instance = AsyncMock()
     job_instance.status.return_value = JobStatus.complete
-    job_instance.result.return_value = {"api_version": "2026-08", "video_id": "vid_demo_123"}
+    job_instance.result.return_value = {"video_id": "vid_demo_123", "duration_seconds": 120.0, "timestamps": {}, "next_episode_trigger": 0.0}
     mock_job_class.return_value = job_instance
 
     with TestClient(app) as client:
@@ -88,9 +88,10 @@ async def test_process_video_task_with_webhook():
             webhook_url="https://example.com/webhook",
         )
 
-        assert result["api_version"] == "2026-08"
+        assert result["video_id"] == "vid_demo_123"
         mock_post.assert_called_once()
         assert mock_post.call_args[0][0] == "https://example.com/webhook"
+
 
 
 def test_global_exception_handler():
