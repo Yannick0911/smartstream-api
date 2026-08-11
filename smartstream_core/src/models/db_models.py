@@ -48,3 +48,15 @@ class TimemarkOverride(Base):
     intro_end: Mapped[float] = mapped_column(Float, nullable=False)
     outro_start: Mapped[float] = mapped_column(Float, nullable=False)
     outro_end: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class AudioFingerprint(Base):
+    """Global hash database for Anti-Cold-Start and Data Poisoning prevention."""
+
+    __tablename__ = "audio_fingerprints"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    series_name: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    hash_data: Mapped[str] = mapped_column(String, nullable=False)  # JSON or comma-separated
+    trust_score: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

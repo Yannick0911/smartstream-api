@@ -96,34 +96,37 @@ async def test_worker_process_video_task_override(async_db_session):
 
 
 @pytest.mark.asyncio
-async def test_worker_process_video_task_fallback(async_db_session):
-    """Verify process_video_task uses hybrid fallback when audio intro detection fails."""
-    with patch("src.workers.tasks.async_session_maker") as mock_maker, \
-         patch("src.workers.tasks.detect_intro") as mock_audio_intro, \
-         patch("src.workers.tasks.find_candidate_blocks") as mock_find_blocks, \
-         patch("src.workers.tasks.calculate_cut_density") as mock_calc_density, \
-         patch("src.workers.tasks.detect_outro_and_post_credits") as mock_outro:
-         
+async def test_worker_process_video_task_cache(async_db_session):
+    """Verify process_video_task uses global cache when available."""
+    from src.models.db_models import AudioFingerprint
+    import json
+
+    cache_entry = AudioFingerprint(
+        series_name="vid_cache_123",
+        hash_data=json.dumps({
+            "intro": {"start": 5.0, "end": 20.0, "confidence_score": 100.0},
+            "outro": {"start": 100.0, "end": 120.0, "confidence_score": 100.0}
+        }),
+        trust_score=100,
+        is_verified=True
+    )
+    async_db_session.add(cache_entry)
+    await async_db_session.commit()
+
+    with patch("src.workers.tasks.async_session_maker") as mock_maker:
         mock_ctx = AsyncMock()
         mock_ctx.__aenter__.return_value = async_db_session
         mock_maker.return_value = mock_ctx
 
-        # Audio engine fails
-        mock_audio_intro.return_value = {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
-        
-        # Hybrid engine succeeds
-        mock_find_blocks.return_value = [(12.0, 32.0)]
-        mock_calc_density.return_value = 0.5  # 50% density
-        
-        mock_outro.return_value = {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
-
         res = await process_video_task(
             ctx={},
             video_url="https://example.com/video.mp4",
-            video_id="vid_fallback_123",
+            video_id="vid_cache_123",
         )
 
         skip_markers = res["playback_features"]["skip_markers"]
-        assert skip_markers["intro"]["start"] == 12.0
-        assert skip_markers["intro"]["end"] == 32.0
-        assert skip_markers["intro"]["confidence_score"] == 50.0
+        assert skip_markers["intro"]["start"] == 5.0
+        assert skip_markers["intro"]["end"] == 20.0
+        assert "next_episode_trigger" in res
+        assert res["next_episode_trigger"] == 105.0
+

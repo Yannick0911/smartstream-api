@@ -32,3 +32,11 @@ def validate_url_security(url: str) -> bool:
 
     except (socket.gaierror, socket.herror, TypeError, OSError):
         return False
+
+
+def validate_hls_manifest_urls(urls: list[str]) -> bool:
+    """Validate a list of HLS sub-segment URLs against SSRF threats."""
+    for url in urls:
+        if not validate_url_security(url):
+            return False
+    return True
