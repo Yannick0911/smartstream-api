@@ -106,13 +106,19 @@ def find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) 
         return start_window
 
     median_score = np.median(scores)
-    # Dynamic threshold: 5x the median movement, and a baseline noise filter
     threshold = max(median_score * 5.0, 1000.0)
     
+    max_score = 0.0
+    best_idx = 0
+    
     for i, score in enumerate(scores):
-        if score > threshold:
-            return round(start_window + (i / 24.0), 3)
+        if score > threshold and score > max_score:
+            max_score = score
+            best_idx = i
             
+    if max_score > 0:
+        return round(start_window + (best_idx / 24.0), 3)
+        
     return start_window
 
 

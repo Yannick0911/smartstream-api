@@ -8,9 +8,9 @@
 
 ## 1. État Actuel du Projet
 
-- **Phase Actuelle** : Phase 3 - Back-Office SQLAdmin & Persistence PostgreSQL
-- **Environnement** : Python 3.11-slim avec installation du binaire système `FFmpeg`.
-- **Statut des Tests** : 100% de succès sur la suite Pytest (17 tests unitaires passés).
+- **Phase Actuelle** : Phase V2 Finalisée (Phases 1 à 4) - Moteurs V2 Audio Chromaprint + Smith-Waterman & Visuel ImageHash DCT + absdiff & DevSecOps Hardening
+- **Environnement** : Python 3.10 / 3.11 avec `libchromaprint-tools` (`fpcalc`), `FFmpeg` et OpenCV.
+- **Statut des Tests** : 100% de succès sur la suite Pytest (27 tests unitaires et d'intégration validés).
 
 ---
 
@@ -120,6 +120,8 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-10 | Architecte Backend | Phase 8 & 11 | Implémentation du module de Facturation et Quotas : Modèle `Client.hours_used`, moteur de quotas bloquant (HTTP 402), simulation d'incrémentation asynchrone dans le worker, route `POST /billing/checkout` avec mock Paystack/Stripe, et intégration de la grille tarifaire (Frontend Next.js). |
 | 2026-08-11 | Architecte Backend | Core Engine Fix | Résolution des erreurs d'intro & post-crédits : Restriction de la recherche du générique aux 360 premières secondes, élimination du faux positif à 8:56 (cut density 1.205s à 2:35-3:30 retenu), et augmentation du seuil post-crédits à 15s pour ignorer les logos de production/bumpers de fin. |
 | 2026-08-11 | Lead Dev | Hardening & Crash Test | Correctif de l'avertissement d'hydratation Next.js (`RootLayout` dans `layout.tsx` avec `suppressHydrationWarning`) contre les extensions de navigateur. Validation de 3 jobs d'analyse vidéo consécutifs en crash test client (`j_complete=3, j_failed=0`). |
+| 2026-08-11 | Architecte R&D & DevSecOps | Refonte V2 (Phases 1-4) | Suppression de la dette technique (`librosa`, `scipy`, `easyocr`). Déploiement des moteurs V2 : Audio Chromaprint (`fpcalc`) + Smith-Waterman NumPy, Visuel ImageHash pHash DCT + `cv2.absdiff` à 24 FPS et Énergie Bimodale (Luminance + Audio RMS). Support `previous_video_url` pour le Cold Start d'épisodes (API FastAPI & UI Next.js `DemoWidget`). |
+| 2026-08-11 | Architecte R&D & DevSecOps | Calibration & Hardening DevSecOps | **Audio** : Calibration Smith-Waterman à 10 bits max, pénalités `-2`, garde de confiance `< 60%` (Intro isolée à 18.2s vs ~20s réelles, élimination du faux positif de 2m57s). **Visuel** : Agnosticisme de résolution (`scale=320:180`), seuil dynamique adaptatif basé sur la médiane (`max(median * 5.0, 1000.0)`), et détection du pic prédominant. **Sécurité RAM/CPU** : Streaming binaire frame-par-frame (`172 800 octets`) en RAM $O(1)$, timeouts stricts `subprocess` et destruction forcée `proc.kill()` dans `finally`. Audit SAST (Bandit/Safety) et Pytest 100% (27/27). |
 
 
 
