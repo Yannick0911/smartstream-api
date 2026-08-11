@@ -1,12 +1,16 @@
 pyproject.toml
 src/__init__.py
 src/main.py
+src/seed_data.py
 src/api/__init__.py
+src/api/admin.py
 src/api/dependencies.py
 src/api/exceptions.py
 src/api/routes.py
 src/core/config.py
+src/core/database.py
 src/core/security.py
+src/models/db_models.py
 src/models/schemas.py
 src/services/audio_engine.py
 src/services/metadata_client.py
@@ -18,5 +22,8 @@ src/smartstream_core.egg-info/requires.txt
 src/smartstream_core.egg-info/top_level.txt
 src/workers/tasks.py
 tests/test_api.py
+tests/test_database.py
+tests/test_engines.py
+tests/test_integration.py
 tests/test_schemas.py
 tests/test_security.py

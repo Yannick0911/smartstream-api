@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Install system dependencies including FFmpeg for audio/video decoding
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
+    libchromaprint-tools \
     libglib2.0-0 \
     libsm6 \
     libxext6 \

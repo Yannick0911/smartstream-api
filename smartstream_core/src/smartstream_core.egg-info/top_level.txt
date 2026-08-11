@@ -3,5 +3,6 @@ api
 core
 main
 models
+seed_data
 services
 workers
