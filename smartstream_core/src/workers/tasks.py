@@ -101,7 +101,7 @@ def _build_analysis_response(video_id: str, elapsed: float, intro: dict, outro: 
         duration_seconds=outro["end"],
         timestamps=TimestampsContainer(
             skip_intro=TimestampMarker(
-                available=intro["start"] > 0.0,
+                available=intro["end"] > 0.0,
                 start=intro["start"],
                 end=intro["end"],
                 label="Passer l'intro"

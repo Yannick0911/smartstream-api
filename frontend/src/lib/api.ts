@@ -100,12 +100,17 @@ export async function submitVideoForAnalysis(videoUrl: string, apiKey: string, p
 /**
  * Queries the status/result of an analysis task
  */
-export async function checkTaskStatus(taskId: string): Promise<any> {
+export async function checkTaskStatus(taskId: string, apiKey?: string): Promise<any> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json"
+  };
+  if (apiKey) {
+    headers["X-API-Key"] = apiKey;
+  }
+
   const response = await fetch(`${API_BASE_URL}/analyze/${taskId}`, {
     method: "GET",
-    headers: {
-      "Content-Type": "application/json"
-    }
+    headers
   });
 
   if (!response.ok) {

@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { submitVideoForAnalysis, generateApiKey, checkTaskStatus } from "../lib/api";
 import { handleApiError } from "../lib/errorHandler";
 
 export default function DemoWidget() {
+  const [mounted, setMounted] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
   const [previousVideoUrl, setPreviousVideoUrl] = useState("");
   const [isComparisonMode, setIsComparisonMode] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
   const [responseData, setResponseData] = useState<any>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleAnalyze = async () => {
     if (!videoUrl) return;
@@ -28,7 +33,7 @@ export default function DemoWidget() {
         const interval = setInterval(async () => {
           attempts++;
           try {
-            const resultResp = await checkTaskStatus(taskId);
+            const resultResp = await checkTaskStatus(taskId, apiKey);
             if (resultResp.status === "completed") {
               setResponseData(resultResp);
               clearInterval(interval);
@@ -60,6 +65,12 @@ export default function DemoWidget() {
       setPreviousVideoUrl("https://test-video.smartstream.api/sample_prev.mp4");
     }
   };
+
+  if (!mounted) {
+    return (
+      <div className="w-full max-w-2xl mx-auto bg-neutral-900 border border-neutral-800 rounded-xl p-6 h-[450px] animate-pulse" />
+    );
+  }
 
   return (
     <div className="w-full max-w-2xl mx-auto bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden shadow-2xl">

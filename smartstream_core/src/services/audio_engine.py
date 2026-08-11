@@ -15,7 +15,7 @@ def generate_audio_fingerprint(video_url: str) -> list[int]:
         return []
 
     # DevSecOps: Strict shell=False list passing to prevent Command Injection.
-    cmd = ["fpcalc", "-raw", "-length", "180", video_url]
+    cmd = [os.path.expanduser("~/.local/bin/fpcalc"), "-raw", "-length", "180", video_url]
     
     try:
         res = subprocess.run(

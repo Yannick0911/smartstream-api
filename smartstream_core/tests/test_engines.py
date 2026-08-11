@@ -24,7 +24,7 @@ def test_generate_audio_fingerprint(mock_run):
     
     mock_run.assert_called_once()
     cmd = mock_run.call_args[0][0]
-    assert cmd[0] == "fpcalc"
+    assert cmd[0].endswith("fpcalc")
     # Ensure shell=False is used
     assert mock_run.call_args[1].get("shell") is False
 

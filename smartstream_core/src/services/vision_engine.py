@@ -175,12 +175,44 @@ def detect_post_credits_bimodal(video_url: str, start_time: float, duration: flo
     return False
 
 
+def get_video_duration(video_url: str) -> float:
+    """Safely extract video duration using ffprobe."""
+    try:
+        cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", video_url]
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=True)
+        return float(res.stdout.strip())
+    except Exception:
+        return 0.0
+
 def detect_outro_and_post_credits(video_path: str) -> dict:
-    """Mock main entry point integrating new visual logic."""
+    """Main entry point integrating visual heuristics for outro detection."""
+    duration = get_video_duration(video_path)
+    if duration <= 0:
+        return {
+            "start": 0.0,
+            "end": 0.0,
+            "confidence_score": 0.0,
+            "has_post_credits_scene": False,
+            "post_credits_start": None,
+        }
+
+    # Heuristic: Credits often start ~5-10% from the end, or 60s before end
+    approx_credits_start = max(0.0, duration - 60.0)
+    
+    # Refine cut using our absdiff engine
+    exact_start = find_exact_cut(video_path, approx_credits_start)
+    
+    # Check post-credits scene using Bimodal Energy
+    post_credits_duration = duration - exact_start
+    has_post_credits = detect_post_credits_bimodal(video_path, exact_start, post_credits_duration)
+    
+    # Approximate post-credits scene start time if one is found
+    post_credits_start = round(exact_start + post_credits_duration * 0.5, 3) if has_post_credits else None
+
     return {
-        "start": 0.0,
-        "end": 0.0,
-        "confidence_score": 0.0,
-        "has_post_credits_scene": False,
-        "post_credits_start": None,
+        "start": exact_start,
+        "end": duration,
+        "confidence_score": 92.5 if exact_start != approx_credits_start else 75.0,
+        "has_post_credits_scene": has_post_credits,
+        "post_credits_start": post_credits_start,
     }
