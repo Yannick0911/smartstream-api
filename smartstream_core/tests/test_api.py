@@ -103,12 +103,17 @@ async def test_process_video_task_with_webhook():
 
 
 
+class IntentionalCrash(Exception):
+    """Raised only to exercise the catch-all exception handler."""
+
+
 def test_global_exception_handler():
     """Verify unhandled exceptions are caught and return a 500 JSON response."""
     @app.get("/api/v1/trigger-500")
     def trigger_error():
-        raise Exception("Intentional crash")
-    
+        raise IntentionalCrash("Intentional crash")
+
+
     with TestClient(app, raise_server_exceptions=False) as client:
         response = client.get("/api/v1/trigger-500")
         assert response.status_code == 500

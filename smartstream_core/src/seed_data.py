@@ -1,7 +1,9 @@
 """Seed demo data into PostgreSQL for SQLAdmin back-office visual testing."""
 
 import asyncio
+
 from sqlalchemy import select
+
 from src.core.database import Base, async_session_maker, engine
 from src.models.db_models import AuditLog, Client, TimemarkOverride
 

@@ -1,6 +1,5 @@
-import sys
 from src.services.audio_engine import generate_audio_fingerprint, smith_waterman
-from src.services.vision_engine import get_video_duration, find_exact_cut
+from src.services.vision_engine import find_exact_cut, get_video_duration
 
 print("Durations:")
 d1 = get_video_duration("/home/sycy0911/test1.mp4")

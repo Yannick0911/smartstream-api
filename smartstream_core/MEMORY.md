@@ -97,6 +97,35 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
   - **Étape B & C (Non-blocage Event Loop)** : Exécution des traitements CPU lourds (`detect_intro` et `detect_outro_and_post_credits`) obligatoirement encapsulée dans `asyncio.to_thread()`, préservant la réactivité de la boucle d'événements du worker ARQ.
   - **Étape D & E** : Construction de l'objet Pydantic `AnalysisResponse` strict et expédition asynchrone HTTP Webhook (`httpx.AsyncClient`).
 
+### I. Modèle d'Ensemble Visuel pour la Détection d'Outro (`src/services/vision_engine.py`)
+
+- **Objectif** : Localiser le début exact du générique de fin sans dépendre de l'amplitude d'une coupure, mesure qui s'est révélée structurellement inexploitable.
+
+- **Pourquoi les approches par amplitude échouent (mesuré sur corpus réel)** :
+  - **Maximum absolu** : le fondu au noir final fait basculer les 57 600 pixels, produisant le score plafond `57 600.0` que nul plan réel ne peut dépasser. Erreur constatée `+24.96s`.
+  - **Premier pic / Z-Score seul** : les 60 dernières secondes contiennent des coupures narratives antérieures et **plus fortes** que le générique. Sur le corpus, le vrai début (`649.802s`, score `38 306`, z `5.09`) possède le z-score **le plus faible** des pics majeurs, derrière des coupures narratives à `622.677s` (z `5.14`) et `633.552s` (z `6.00`). Le premier dépassement aurait renvoyé `622.677s`, soit `-27s`.
+  - **Seuil `max(median * 5.0, 1000.0)`** : inerte sur l'animation. La médiane vaut `0.0` car 61.2% des paires de trames sont strictement identiques (images tenues), donc le seuil retombe toujours sur le plancher constant.
+
+- **Principe retenu : deux régimes structurels évalués en parallèle sur une seule passe FFmpeg.**
+
+  **Régime A - Rafale rythmique** (animation, action). Le générique est un montage monté sur la musique.
+  - Détection des coupures par seuil hybride : `seuil = max(0.20 x N_pixels, mu + 3 sigma)`. La composante `mu + 3 sigma` s'adapte à la ligne de base du mouvement local ; le plancher `0.20 x N_pixels` est indispensable car sur contenu statique `mu` et `sigma` s'effondrent et le seuil statistique dériverait vers le bruit de compression.
+  - Sélection : premier instant de la **plus longue série** de coupures espacées de `<= 1.5s` (minimum 4). Le fondu au noir ne forme qu'une rafale de 3 trames, les coupures narratives des séries de 2 a 3 ; seul le générique produit une série de 23.
+
+  **Régime B - Défilement lent sur fond noir** (live-action, cinéma). Signature exactement inverse : aucune coupure.
+  - Condition soutenue sur `>= 8s` : luminance moyenne `<= 40/255` **et** mouvement inter-trame `<= 5%` des pixels (le texte défilant garde un mouvement faible mais non nul).
+  - Garde anti-faux-positif : la médiane de luminance des 3 secondes précédentes doit valoir au moins `2x` le plafond d'obscurité, ce qui distingue une entrée en générique d'un simple plan sombre.
+
+  **Arbitrage** : `find_exact_cut` retourne le **premier régime validé** (`min` des candidats). Si aucun ne valide, retour de `start_window` non raffiné, signalé par une confiance dégradée.
+
+- **Fenêtre d'analyse dynamique** (`resolve_outro_window`) : le générique s'allonge avec le format, donc la queue scannée suit la durée. `< 20 min` -> `60s` ; `20-40 min` -> `120s` ; `>= 40 min` -> `180s`, borné par la durée totale.
+
+- **Stratégie de Tests Synthétiques (`tests/test_vision_engine.py`)** : les deux régimes sont prouvés sans aucun fichier vidéo, via des flux d'octets générés qui imitent la sortie `image2pipe` de FFmpeg.
+  - `SyntheticPipe` sert les trames **paresseusement** depuis un générateur et journalise chaque appel `read`, ce qui prouve la consommation trame par trame (`172 800 octets`) sans jamais matérialiser les ~54 Mo du flux complet.
+  - Générateur Régime A : montage à valeur de plan alternée, coupures narratives isolées, rafale cadencée, puis trame intégralement noire (transition 100%) pour vérifier qu'elle est bien rejetée.
+  - Générateur Régime B : bande de texte décalée cycliquement par `np.roll`, ce qui maintient luminance et mouvement inter-trame **strictement constants** même au franchissement du bord (un simple modulo introduisait une discontinuité et invalidait le test).
+  - Résilience : un `TimeoutExpired` simulé est contenu (dégradation vers le marqueur non raffiné) et `proc.kill()` est asserté appelé, prouvant l'absence de processus zombie.
+
 ### H. Intégration Continue (GitHub Actions) & Télémétrie Sentry (`.github/workflows/ci.yml` & `src/main.py`)
 - **Workflow CI GitHub Actions** : Pipeline automatisé se déclenchant sur `push` et `pull_request` vers `main`. Exécute le linting via `ruff check .` et la suite de tests unitaires complète via `pytest` sur un runner `ubuntu-latest`.
 - **Capture d'Erreurs Sentry** : Intégration conditionnelle de `sentry_sdk` avec l'extension FastAPI (`FastApiIntegration`). L'initialisation est activée uniquement si la variable d'environnement `SENTRY_DSN` est définie.
@@ -123,32 +152,28 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-11 | Architecte R&D & DevSecOps | Refonte V2 (Phases 1-4) | Suppression de la dette technique (`librosa`, `scipy`, `easyocr`). Déploiement des moteurs V2 : Audio Chromaprint (`fpcalc`) + Smith-Waterman NumPy, Visuel ImageHash pHash DCT + `cv2.absdiff` à 24 FPS et Énergie Bimodale (Luminance + Audio RMS). Support `previous_video_url` pour le Cold Start d'épisodes (API FastAPI & UI Next.js `DemoWidget`). |
 | 2026-08-11 | Architecte R&D & DevSecOps | Calibration & Hardening DevSecOps | **Audio** : Calibration Smith-Waterman à 10 bits max, pénalités `-2`, garde de confiance `< 60%` (Intro isolée à 18.2s vs ~20s réelles, élimination du faux positif de 2m57s). **Visuel** : Agnosticisme de résolution (`scale=320:180`), seuil dynamique adaptatif basé sur la médiane (`max(median * 5.0, 1000.0)`), et détection du pic prédominant. **Sécurité RAM/CPU** : Streaming binaire frame-par-frame (`172 800 octets`) en RAM $O(1)$, timeouts stricts `subprocess` et destruction forcée `proc.kill()` dans `finally`. Audit SAST (Bandit/Safety) et Pytest 100% (27/27). |
 | 2026-08-16 | Architecte B2B & DevSecOps Senior | Remédiation Audit Externe (3 CVE Bloquantes) | **LFI** (`src/core/security.py`) : `validate_url_security` n'autorise plus `file://` que si `ENVIRONMENT="development"`, refus catégorique en production. **Téléchargement Distant** (`src/workers/tasks.py`) : câblage de `download_hls_segments` (`hls_parser.py`, jusque-là orphelin) via un nouvel helper `_fetch_video_source`, remplaçant l'écriture de fichier vide qui rendait toute analyse d'URL distante non fonctionnelle. **Contournement de Quota** (`src/api/routes.py`) : rate limiting `slowapi` (3/heure/IP) sur `POST /clients/register`, via une instance `Limiter` partagée extraite dans `src/core/limiter.py` pour éviter l'import circulaire avec `main.py`. Tests `test_security.py` et `test_api.py` mis à jour, Pytest 100% (29/29). |
+| 2026-08-16 | Ingénieur R&D | Correctif Moteur Outro (Rafale Rythmique) | Abandon de la sélection par pic maximal, qui capturait systématiquement le fondu au noir final (`57 600` pixels, erreur `+24.96s` sur les deux épisodes du corpus). Introduction du seuil hybride `max(0.20 x N_pixels, mu + 3 sigma)` et de la sélection par plus longue rafale rythmique. **Erreur ramenée à `0.000s` sur les deux épisodes** (`649.802s` et `653.986s`), pour ~2s de CPU. Balayage de 60 combinaisons de paramètres confirmant un plateau stable (z de 2.0 a 3.5, écart `<= 1.5s`), donc absence de surajustement. |
+| 2026-08-16 | Architecte R&D & Lead QA | Modèle d'Ensemble, Tests Synthétiques & Purge CI | **Ensemble visuel** : ajout du détecteur Régime B (défilement sombre soutenu) évalué en parallèle du Régime A sur une passe FFmpeg unique (`WindowFeatures`), arbitrage par premier régime validé, et fenêtre d'analyse dynamique `60/120/180s` selon la durée (`resolve_outro_window`). **QA** : création de `tests/test_vision_engine.py` (12 tests) prouvant les deux régimes par flux d'octets synthétiques paresseux, plus la sécurité RAM (lecture par trames de `172 800` octets), le confinement de `TimeoutExpired` avec `proc.kill()`, et `shell=False`. Tests transversaux LFI/SSRF étendus au worker (`_validate_task_urls`). **Dette** : `ruff check .` ramené de 42 violations à **0**, toutes les fonctions ramenées sous la limite de 25 instructions de RULES.md (`smith_waterman`, `download_hls_segments`, `process_video_task`, `detect_post_credits_bimodal` découpées ; non-régression audio prouvée à `(0.0, 18.2, 100.0)`). Correction de deux bugs d'ordonnancement dans `hls_parser.py` : les segments étaient écrits sur disque via un `set()` (ordre aléatoire) et la fenêtre outro était concaténée en ordre anti-chronologique. Pytest 100% (44/44). |
 
 ---
 
 ## 4. Point d'Arrêt & Reprise pour la Prochaine Session
 
-### 📌 Emplacement du Code
-- Fichier concerné : `src/services/vision_engine.py`
-- Fonction : `find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) -> float`
+### Statut Actuel (2026-08-16)
 
-### 🔍 Statut Actuel & Diagnostic
-1. **Intro (`skip_intro`) : 100% VALIDAIS & CONFORME**
-   - Résultat obtenu : `0.0s` à `18.2s` (`available: true`).
-   - Conforme à l'attendu manuel (~20s). Aucun travail supplémentaire requis sur le moteur audio.
+| Brique | Statut | Mesure |
+| :--- | :--- | :--- |
+| Intro (`skip_intro`) | CONFORME | `0.0s` a `18.2s`, confiance `100.0` (attendu manuel ~20s) |
+| Outro Régime A (rafale) | CONFORME | Erreur `0.000s` sur les deux épisodes du corpus, ~2s CPU |
+| Outro Régime B (défilement) | IMPLÉMENTÉ, NON VALIDÉ SUR RÉEL | Prouvé uniquement par flux synthétiques |
+| Qualité | `ruff check .` a 0 violation, Pytest 44/44, aucune fonction > 25 instructions |
 
-2. **Outro (`skip_credits`) : ENCORES À AJUSTER**
-   - **Résultat obtenu :** `674.76s` (durée totale `679.92s`).
-   - **Résultat attendu :** `~649.80s` (le vrai début du générique).
-   - **Cause exacte :** Dans `find_exact_cut`, la boucle cherche le pic maximal absolu (`max_score`). Le fondu au noir final (5 secondes avant la fin de la vidéo) fait basculer la totalité des 57 600 pixels au noir, produisant le score théorique maximum de `57 600.0` et supplantant la coupure réelle du générique à `649.80s` (qui produisait pourtant un pic massif de `38 306.0`).
+### Dette Connue & Priorités Suivantes
 
-### 🎯 Objectif de la Prochaine Session
-Modifier `find_exact_cut` dans `src/services/vision_engine.py` pour sélectionner le **premier pic majeur** (ex: premier pic dépassant un seuil absolu élevé tel que `15 000` ou `20 000`, ou un ratio du pic maximum) dans la fenêtre de scan des 60 dernières secondes, plutôt que de retenir aveuglément le tout dernier fondu au noir absolu.
-
-
-
-
-
-
-
+1. **Valider le Régime B sur du contenu live-action réel.** Le détecteur de défilement sombre n'a jamais vu de vrai film ; ses seuils (`40/255` de luminance, `5%` de mouvement, `8s` de maintien) sont physiquement motivés mais non calibrés sur corpus. C'est la priorité numéro un avant toute promesse commerciale sur ce segment.
+2. **Score de confiance cosmétique.** `detect_outro_and_post_credits` renvoie encore `92.5` ou `75.0` selon un simple test d'égalité. Cette valeur ne mesure rien : avant correction, le moteur annonçait `92.5` en se trompant de 25 secondes. Elle devrait dériver de la longueur de la rafale (Régime A) ou de la durée de maintien (Régime B).
+3. **Facturation forfaitaire.** `_increment_client_usage` facture `0.4h` par job quelle que soit la durée réelle du média.
+4. **`download_hls_segments` ne gère que les manifestes HLS.** Une URL MP4 progressive distante léve `ValueError` dans `_fetch_video_source`. Un chemin de téléchargement direct reste à ajouter si le catalogue client sert des fichiers progressifs.
+5. **Faux positif potentiel post-générique.** `detect_post_credits_bimodal` déclenche sur toute remontée conjointe luminance + RMS, ce qui inclut les logos de production et bumpers de fin.
+6. **Fichiers `scratch*.py` encore versionnés** a la racine de `smartstream_core`, ainsi que les rapports d'audit générés (`bandit_report.txt`, `mypy_report.txt`, `pytest_report.txt`, `safety_report.txt`).
 

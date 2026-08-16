@@ -1,9 +1,13 @@
 import sys
+
 sys.path.insert(0, ".")
-from src.services.vision_engine import get_video_duration, find_exact_cut
+import subprocess
+
 import cv2
 import numpy as np
-import subprocess
+
+from src.services.vision_engine import get_video_duration
+
 
 def find_all_cuts(video_url: str, start_time: float, duration: float = 60.0):
     cmd = [

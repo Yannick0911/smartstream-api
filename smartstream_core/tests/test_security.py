@@ -1,7 +1,10 @@
 """Unit tests for Network Security & SSRF Protection module."""
 
+import pytest
+
 import src.core.security as security_module
-from src.core.security import validate_url_security
+from src.core.security import validate_hls_manifest_urls, validate_url_security
+from src.workers.tasks import _validate_task_urls
 
 
 def test_validate_url_security_valid_public_urls():
@@ -53,3 +56,25 @@ def test_validate_url_security_blocks_file_in_production(monkeypatch):
     """Verify the file:// LFI bypass is categorically rejected in production."""
     monkeypatch.setattr(security_module.settings, "environment", "production")
     assert validate_url_security("file:///etc/passwd") is False
+
+
+def test_worker_rejects_local_file_payload_in_production(monkeypatch):
+    """Verify the worker ingestion path enforces the LFI guard, not just the API layer."""
+    monkeypatch.setattr(security_module.settings, "environment", "production")
+
+    with pytest.raises(ValueError, match="untrusted video URL"):
+        _validate_task_urls("file:///etc/shadow", None)
+
+
+def test_worker_rejects_ssrf_webhook_target(monkeypatch):
+    """Verify a public video paired with an internal webhook is still refused."""
+    monkeypatch.setattr(security_module.settings, "environment", "production")
+
+    with pytest.raises(ValueError, match="untrusted webhook URL"):
+        _validate_task_urls("https://example.com/video.mp4", "http://169.254.169.254/latest/meta-data/")
+
+
+def test_hls_manifest_rejects_any_untrusted_segment():
+    """Verify one poisoned segment invalidates the whole manifest batch."""
+    assert validate_hls_manifest_urls(["https://example.com/a.ts", "https://example.com/b.ts"]) is True
+    assert validate_hls_manifest_urls(["https://example.com/a.ts", "http://127.0.0.1/b.ts"]) is False

@@ -97,8 +97,28 @@ async def _increment_client_usage(client_id: int, simulated_hours: float) -> Non
             if client:
                 client.hours_used += simulated_hours
                 await session.commit()
-    except Exception as e:
+    except Exception:
         pass
+
+
+async def _resolve_precomputed_payload(video_id: str, start_time: float) -> dict | None:
+    """Return a response built without CPU work, from an override or a trusted cache."""
+    override = await _check_timemark_override(video_id)
+    if override:
+        intro = {"start": override.intro_start, "end": override.intro_end, "confidence_score": 100.0}
+        outro = {"start": override.outro_start, "end": override.outro_end, "confidence_score": 100.0}
+        return _build_analysis_response(video_id, time.time() - start_time, intro, outro)
+
+    cache = await _check_global_cache(video_id)
+    if not cache:
+        return None
+
+    try:
+        cached = json.loads(cache.hash_data)
+        return _build_analysis_response(video_id, 0.05, cached["intro"], cached["outro"])
+    except (ValueError, KeyError, TypeError):
+        # A poisoned or stale cache entry must fall through to a real analysis.
+        return None
 
 
 def _build_analysis_response(video_id: str, elapsed: float, intro: dict, outro: dict) -> dict:
@@ -157,27 +177,12 @@ async def process_video_task(
 
     start_time = time.time()
 
-    # Step A: Check DB for manual administrative override
-    override = await _check_timemark_override(video_id)
-    if override:
-        intro_dict = {"start": override.intro_start, "end": override.intro_end, "confidence_score": 100.0}
-        outro_dict = {"start": override.outro_start, "end": override.outro_end, "confidence_score": 100.0}
-        payload = _build_analysis_response(video_id, time.time() - start_time, intro_dict, outro_dict)
+    # Step A & B: short-circuit on an administrative override or a trusted cache hit.
+    payload = await _resolve_precomputed_payload(video_id, start_time)
+    if payload is not None:
         if webhook_url:
             await _dispatch_webhook(webhook_url, payload)
         return payload
-
-    # Step B: Check Global Hash Cache (Anti-Cold Start)
-    cache = await _check_global_cache(video_id)
-    if cache:
-        try:
-            cached_data = json.loads(cache.hash_data)
-            payload = _build_analysis_response(video_id, 0.05, cached_data["intro"], cached_data["outro"])
-            if webhook_url:
-                await _dispatch_webhook(webhook_url, payload)
-            return payload
-        except Exception:
-            pass
 
     # Step C & D: Offload CPU-bound engines to worker threads (asyncio.to_thread)
     with tempfile.TemporaryDirectory() as temp_dir:

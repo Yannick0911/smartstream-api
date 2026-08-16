@@ -1,7 +1,10 @@
 import sys
+
 sys.path.insert(0, ".")
 import numpy as np
+
 from src.services.audio_engine import generate_audio_fingerprint
+
 
 def smith_waterman_tuned(seq1: list[int], seq2: list[int], match=2, mismatch=-2, gap=-2, threshold_bits=10) -> tuple[float, float, float]:
     n, m = len(seq1), len(seq2)

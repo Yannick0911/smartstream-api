@@ -99,8 +99,9 @@ async def test_worker_process_video_task_override(async_db_session):
 @pytest.mark.asyncio
 async def test_worker_process_video_task_cache(async_db_session):
     """Verify process_video_task uses global cache when available."""
-    from src.models.db_models import AudioFingerprint
     import json
+
+    from src.models.db_models import AudioFingerprint
 
     cache_entry = AudioFingerprint(
         series_name="vid_cache_123",

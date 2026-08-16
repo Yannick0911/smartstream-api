@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 
 class SmartStreamException(Exception):
     """Base exception for SmartStream API errors."""
-    pass
 
 
 async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:

@@ -1,6 +1,7 @@
 import sys
+
 sys.path.insert(0, ".")
-from src.services.vision_engine import get_video_duration, find_exact_cut
+from src.services.vision_engine import find_exact_cut, get_video_duration
 
 video_path = "/home/sycy0911/test1.mp4"
 duration = get_video_duration(video_path)
