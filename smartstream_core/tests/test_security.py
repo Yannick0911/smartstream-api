@@ -1,5 +1,6 @@
 """Unit tests for Network Security & SSRF Protection module."""
 
+import src.core.security as security_module
 from src.core.security import validate_url_security
 
 
@@ -30,7 +31,6 @@ def test_validate_url_security_blocks_private_ips():
 def test_validate_url_security_invalid_schemes():
     """Verify that non-HTTP/HTTPS schemes are blocked."""
     assert validate_url_security("ftp://example.com/file.mp4") is False
-    assert validate_url_security("file:///etc/passwd") is True
     assert validate_url_security("gopher://localhost") is False
     assert validate_url_security("dict://localhost") is False
 
@@ -41,3 +41,15 @@ def test_validate_url_security_malformed_input():
     assert validate_url_security(None) is False  # type: ignore
     assert validate_url_security("not_a_valid_url") is False
     assert validate_url_security("http://") is False
+
+
+def test_validate_url_security_allows_file_in_development(monkeypatch):
+    """Verify local file:// fixtures are permitted only in the development environment."""
+    monkeypatch.setattr(security_module.settings, "environment", "development")
+    assert validate_url_security("file:///etc/passwd") is True
+
+
+def test_validate_url_security_blocks_file_in_production(monkeypatch):
+    """Verify the file:// LFI bypass is categorically rejected in production."""
+    monkeypatch.setattr(security_module.settings, "environment", "production")
+    assert validate_url_security("file:///etc/passwd") is False

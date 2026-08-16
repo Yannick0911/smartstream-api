@@ -5,27 +5,28 @@ checks database timemark overrides and global hash cache (Data Poisoning protect
 """
 
 import asyncio
+import json
 import os
 import shutil
 import tempfile
 import time
-import json
 from urllib.parse import urlparse
 
 import httpx
 from arq.connections import RedisSettings
-from sqlalchemy import select, or_
+from sqlalchemy import or_, select
 
 from src.core.config import settings
 from src.core.database import async_session_maker
 from src.core.security import validate_url_security
-from src.models.db_models import Client, TimemarkOverride, AudioFingerprint
+from src.models.db_models import AudioFingerprint, Client, TimemarkOverride
 from src.models.schemas import (
     AnalysisResponse,
-    TimestampsContainer,
     TimestampMarker,
+    TimestampsContainer,
 )
 from src.services.audio_engine import detect_intro
+from src.services.hls_parser import download_hls_segments
 from src.services.vision_engine import detect_outro_and_post_credits
 
 
@@ -67,6 +68,23 @@ async def _check_global_cache(series_name: str) -> AudioFingerprint | None:
             return res.scalars().first()
     except Exception:
         return None
+
+
+async def _fetch_video_source(source_url: str, destination_path: str) -> None:
+    """Securely materialize a remote or local video source at destination_path.
+
+    Local file:// sources (development fixtures only, gated by
+    validate_url_security) are copied directly. Remote sources are rapatriated
+    via the SSRF-protected, size-capped HLS segment downloader.
+    """
+    parsed_url = urlparse(source_url)
+    if parsed_url.scheme.lower() == "file":
+        shutil.copy2(parsed_url.path, destination_path)
+        return
+
+    downloaded = await download_hls_segments(source_url, destination_path)
+    if not downloaded:
+        raise ValueError(f"Unable to retrieve remote video source: {source_url}")
 
 
 async def _increment_client_usage(client_id: int, simulated_hours: float) -> None:
@@ -165,22 +183,11 @@ async def process_video_task(
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_video_path = os.path.join(temp_dir, "input_media.mp4")
         temp_prev_path = os.path.join(temp_dir, "prev_media.mp4") if previous_video_url else None
-        
-        parsed_url = urlparse(video_url)
-        if parsed_url.scheme.lower() == "file":
-            shutil.copy2(parsed_url.path, temp_video_path)
-        else:
-            with open(temp_video_path, "wb") as f:
-                f.write(b"")
-                
+
+        await _fetch_video_source(video_url, temp_video_path)
         if previous_video_url:
             assert temp_prev_path is not None
-            prev_parsed = urlparse(previous_video_url)
-            if prev_parsed.scheme.lower() == "file":
-                shutil.copy2(prev_parsed.path, temp_prev_path)
-            else:
-                with open(temp_prev_path, "wb") as f:
-                    f.write(b"")
+            await _fetch_video_source(previous_video_url, temp_prev_path)
 
         intro_res = await asyncio.to_thread(detect_intro, temp_video_path, temp_prev_path)
         outro_res = await asyncio.to_thread(detect_outro_and_post_credits, temp_video_path)

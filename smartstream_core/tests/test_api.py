@@ -80,7 +80,15 @@ def test_get_task_result_completed(mock_job_class, mock_redis_pool):
 @pytest.mark.asyncio
 async def test_process_video_task_with_webhook():
     """Verify process_video_task executes and sends webhook POST request."""
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+
+    async def _fake_download(source_url, destination_path, *args, **kwargs):
+        open(destination_path, "wb").close()
+        return True
+
+    with (
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+        patch("src.workers.tasks.download_hls_segments", side_effect=_fake_download) as mock_download,
+    ):
         result = await process_video_task(
             ctx={},
             video_url="https://example.com/video.mp4",
@@ -89,6 +97,7 @@ async def test_process_video_task_with_webhook():
         )
 
         assert result["video_id"] == "vid_demo_123"
+        mock_download.assert_called_once()
         mock_post.assert_called_once()
         assert mock_post.call_args[0][0] == "https://example.com/webhook"
 

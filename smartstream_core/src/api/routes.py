@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.dependencies import get_current_client
 from src.core.database import get_async_session
+from src.core.limiter import limiter
 from src.core.security import validate_url_security
 from src.models.db_models import Client
 from src.models.schemas import (
@@ -87,10 +88,12 @@ async def check_task_status(
 
 
 @router.post("/clients/register", status_code=status.HTTP_201_CREATED)
+@limiter.limit("3/hour")
 async def register_client(
+    request: Request,
     session: AsyncSession = Depends(get_async_session),
 ) -> ClientCreateResponse:
-    """Register a new client and generate an API key."""
+    """Register a new client and generate an API key (rate-limited to prevent quota abuse)."""
     api_key = f"sk_prod_{secrets.token_urlsafe(32)}"
     new_client = Client(api_key=api_key)
     session.add(new_client)

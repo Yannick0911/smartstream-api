@@ -122,6 +122,28 @@ FONCTION validate_url_security(url: chaîne) -> booléen:
 | 2026-08-11 | Lead Dev | Hardening & Crash Test | Correctif de l'avertissement d'hydratation Next.js (`RootLayout` dans `layout.tsx` avec `suppressHydrationWarning`) contre les extensions de navigateur. Validation de 3 jobs d'analyse vidéo consécutifs en crash test client (`j_complete=3, j_failed=0`). |
 | 2026-08-11 | Architecte R&D & DevSecOps | Refonte V2 (Phases 1-4) | Suppression de la dette technique (`librosa`, `scipy`, `easyocr`). Déploiement des moteurs V2 : Audio Chromaprint (`fpcalc`) + Smith-Waterman NumPy, Visuel ImageHash pHash DCT + `cv2.absdiff` à 24 FPS et Énergie Bimodale (Luminance + Audio RMS). Support `previous_video_url` pour le Cold Start d'épisodes (API FastAPI & UI Next.js `DemoWidget`). |
 | 2026-08-11 | Architecte R&D & DevSecOps | Calibration & Hardening DevSecOps | **Audio** : Calibration Smith-Waterman à 10 bits max, pénalités `-2`, garde de confiance `< 60%` (Intro isolée à 18.2s vs ~20s réelles, élimination du faux positif de 2m57s). **Visuel** : Agnosticisme de résolution (`scale=320:180`), seuil dynamique adaptatif basé sur la médiane (`max(median * 5.0, 1000.0)`), et détection du pic prédominant. **Sécurité RAM/CPU** : Streaming binaire frame-par-frame (`172 800 octets`) en RAM $O(1)$, timeouts stricts `subprocess` et destruction forcée `proc.kill()` dans `finally`. Audit SAST (Bandit/Safety) et Pytest 100% (27/27). |
+| 2026-08-16 | Architecte B2B & DevSecOps Senior | Remédiation Audit Externe (3 CVE Bloquantes) | **LFI** (`src/core/security.py`) : `validate_url_security` n'autorise plus `file://` que si `ENVIRONMENT="development"`, refus catégorique en production. **Téléchargement Distant** (`src/workers/tasks.py`) : câblage de `download_hls_segments` (`hls_parser.py`, jusque-là orphelin) via un nouvel helper `_fetch_video_source`, remplaçant l'écriture de fichier vide qui rendait toute analyse d'URL distante non fonctionnelle. **Contournement de Quota** (`src/api/routes.py`) : rate limiting `slowapi` (3/heure/IP) sur `POST /clients/register`, via une instance `Limiter` partagée extraite dans `src/core/limiter.py` pour éviter l'import circulaire avec `main.py`. Tests `test_security.py` et `test_api.py` mis à jour, Pytest 100% (29/29). |
+
+---
+
+## 4. Point d'Arrêt & Reprise pour la Prochaine Session
+
+### 📌 Emplacement du Code
+- Fichier concerné : `src/services/vision_engine.py`
+- Fonction : `find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) -> float`
+
+### 🔍 Statut Actuel & Diagnostic
+1. **Intro (`skip_intro`) : 100% VALIDAIS & CONFORME**
+   - Résultat obtenu : `0.0s` à `18.2s` (`available: true`).
+   - Conforme à l'attendu manuel (~20s). Aucun travail supplémentaire requis sur le moteur audio.
+
+2. **Outro (`skip_credits`) : ENCORES À AJUSTER**
+   - **Résultat obtenu :** `674.76s` (durée totale `679.92s`).
+   - **Résultat attendu :** `~649.80s` (le vrai début du générique).
+   - **Cause exacte :** Dans `find_exact_cut`, la boucle cherche le pic maximal absolu (`max_score`). Le fondu au noir final (5 secondes avant la fin de la vidéo) fait basculer la totalité des 57 600 pixels au noir, produisant le score théorique maximum de `57 600.0` et supplantant la coupure réelle du générique à `649.80s` (qui produisait pourtant un pic massif de `38 306.0`).
+
+### 🎯 Objectif de la Prochaine Session
+Modifier `find_exact_cut` dans `src/services/vision_engine.py` pour sélectionner le **premier pic majeur** (ex: premier pic dépassant un seuil absolu élevé tel que `15 000` ou `20 000`, ou un ratio du pic maximum) dans la fenêtre de scan des 60 dernières secondes, plutôt que de retenir aveuglément le tout dernier fondu au noir absolu.
 
 
 
