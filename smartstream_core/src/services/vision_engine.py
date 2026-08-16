@@ -120,7 +120,7 @@ def _stream_window_features(video_url: str, start_window: float, duration: float
                 break
             img = np.frombuffer(raw_frame, dtype=np.uint8).reshape((CUT_HEIGHT, CUT_WIDTH, 3))
             gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-            luminances.append(float(np.mean(gray)))
+            luminances.append(float(gray.mean()))
             if prev_gray is not None:
                 diff = cv2.absdiff(gray, prev_gray)
                 _, mask = cv2.threshold(diff, 30, 255, cv2.THRESH_BINARY)

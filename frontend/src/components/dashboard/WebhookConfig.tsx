@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { updateWebhook } from "../../lib/api";
 import { toast } from "sonner";
+import { readStoredApiKey } from "../../lib/apiKey";
 import { handleApiError } from "../../lib/errorHandler";
 
 export default function WebhookConfig() {
@@ -12,12 +13,7 @@ export default function WebhookConfig() {
   const handleSave = async () => {
     setStatus("loading");
     
-    let apiKey = "";
-    if (typeof window !== "undefined") {
-      const match = document.cookie.match(/(?:^|; )smartstream_api_key=([^;]*)/);
-      apiKey = match ? match[1] : "";
-    }
-    
+    const apiKey = readStoredApiKey();
     if (!apiKey) {
       toast.error("Veuillez d'abord générer une clé API.");
       setStatus("idle");

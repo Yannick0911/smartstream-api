@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { createCheckoutSession } from "../../../lib/api";
+import { readStoredApiKey } from "../../../lib/apiKey";
 import { handleApiError } from "../../../lib/errorHandler";
 
 const CheckIcon = () => (
@@ -17,12 +18,7 @@ export default function BillingPage() {
   const handleUpgrade = async (planId: string) => {
     setLoadingPlan(planId);
     try {
-      let apiKey = "";
-      if (typeof window !== "undefined") {
-        const match = document.cookie.match(/(?:^|; )smartstream_api_key=([^;]*)/);
-        apiKey = match ? match[1] : "";
-      }
-      
+      const apiKey = readStoredApiKey();
       if (!apiKey) {
         toast.error("Veuillez générer une clé API avant de souscrire.");
         setLoadingPlan(null);
@@ -46,7 +42,7 @@ export default function BillingPage() {
       <div className="mb-12 text-center">
         <h1 className="text-3xl font-bold text-white mb-4">Plans et Facturation</h1>
         <p className="text-neutral-400 max-w-2xl mx-auto">
-          Passez à la vitesse supérieure. Choisissez le plan adapté au volume d'analyse de votre plateforme vidéo.
+          Passez à la vitesse supérieure. Choisissez le plan adapté au volume d&apos;analyse de votre plateforme vidéo.
         </p>
       </div>
 
@@ -59,12 +55,12 @@ export default function BillingPage() {
             <span className="text-neutral-500">/mois</span>
           </div>
           <p className="text-neutral-400 text-sm mb-6 flex-grow">
-            Idéal pour tester l'API et valider l'intégration technique.
+            Idéal pour tester l&apos;API et valider l&apos;intégration technique.
           </p>
           <ul className="space-y-4 mb-8">
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
-              <span>5 heures d'analyse incluses</span>
+              <span>5 heures d&apos;analyse incluses</span>
             </li>
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
@@ -99,11 +95,11 @@ export default function BillingPage() {
           <ul className="space-y-4 mb-8">
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
-              <span>100 heures d'analyse incluses</span>
+              <span>100 heures d&apos;analyse incluses</span>
             </li>
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
-              <span>Priorité sur la file d'attente standard</span>
+              <span>Priorité sur la file d&apos;attente standard</span>
             </li>
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
@@ -137,7 +133,7 @@ export default function BillingPage() {
           <ul className="space-y-4 mb-8">
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />
-              <span>500 heures d'analyse incluses</span>
+              <span>500 heures d&apos;analyse incluses</span>
             </li>
             <li className="flex items-start gap-3 text-neutral-300 text-sm">
               <CheckIcon />

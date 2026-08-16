@@ -10,8 +10,15 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .coverage
 htmlcov/
+
+# R&D scratch scripts and generated audit reports.
+# These are regenerated on demand and go stale the moment they are committed.
+scratch*.py
+*_report.txt
 
 # Environment & Secrets
 .env

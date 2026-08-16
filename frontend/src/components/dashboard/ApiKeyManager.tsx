@@ -1,33 +1,48 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { generateApiKey } from "../../lib/api";
 import { toast } from "sonner";
+import { readStoredApiKey, storeApiKey, subscribeToApiKey } from "../../lib/apiKey";
+import { handleApiError } from "../../lib/errorHandler";
+
+const NO_KEY_PLACEHOLDER = "No key generated yet";
 
 export default function ApiKeyManager() {
-  const [key, setKey] = useState("No key generated yet");
   const [isVisible, setIsVisible] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
 
-  const displayKey = isVisible ? key : "sk_prod_" + "*".repeat(20);
+  // The cookie is the single source of truth, so a page refresh never looks
+  // like key loss and every consumer stays in sync after a regeneration.
+  const storedKey = useSyncExternalStore(subscribeToApiKey, readStoredApiKey, () => "");
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(key);
+  const hasKey = storedKey !== "";
+  const revealedKey = hasKey ? storedKey : NO_KEY_PLACEHOLDER;
+  const displayKey = isVisible ? revealedKey : "sk_prod_" + "*".repeat(20);
+
+  const handleCopy = async () => {
+    if (!hasKey) {
+      toast.error("Générez d'abord une clé API.");
+      return;
+    }
+
+    await navigator.clipboard.writeText(storedKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleGenerate = async () => {
+    setIsGenerating(true);
     try {
-      const newKey = await generateApiKey();
-      setKey(newKey);
+      storeApiKey(await generateApiKey());
       setIsVisible(true);
-      if (typeof window !== "undefined") {
-        document.cookie = `smartstream_api_key=${newKey}; path=/; max-age=31536000; SameSite=Strict; Secure`;
-      }
       toast.success("Clé générée avec succès");
     } catch (error) {
-      toast.error("Échec de la génération de clé");
+      // Surfaces the real cause, notably the registration rate limit (HTTP 429).
+      handleApiError(error);
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -38,11 +53,12 @@ export default function ApiKeyManager() {
           <h2 className="text-xl font-semibold text-white mb-1">API Key</h2>
           <p className="text-neutral-400 text-sm">Your secret key to authenticate requests to the SmartStream API.</p>
         </div>
-        <button 
+        <button
           onClick={handleGenerate}
-          className="bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          disabled={isGenerating}
+          className="bg-neutral-900 border border-neutral-700 hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
         >
-          Generate New Key
+          {isGenerating ? "Génération..." : "Generate New Key"}
         </button>
       </div>
 

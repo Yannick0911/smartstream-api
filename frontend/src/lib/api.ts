@@ -1,121 +1,160 @@
-const API_BASE_URL = "http://localhost:8000/api/v1";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+const REQUEST_TIMEOUT_MS = 15000;
+
+export interface TimestampMarker {
+  available: boolean;
+  start: number;
+  end: number;
+  label: string;
+}
+
+export interface AnalysisResult {
+  video_id: string;
+  duration_seconds: number;
+  timestamps: {
+    skip_intro: TimestampMarker;
+    skip_credits: TimestampMarker;
+    post_credits_scene: TimestampMarker;
+  };
+  next_episode_trigger: number;
+}
+
+export interface SubmitTaskResponse {
+  task_id: string;
+  status: string;
+}
+
+export type TaskStatusResponse =
+  | { status: "in_progress" }
+  | { task_id: string; status: "completed"; result: AnalysisResult };
+
+interface ApiErrorBody {
+  detail?: string;
+  error?: string;
+  message?: string;
+}
 
 /**
- * Mocks generating an API key
+ * Turn a failed response into a message safe to surface in the UI.
+ * The backend answers with `detail` (HTTPException) or `error` (global handler),
+ * so both shapes are probed before falling back to the bare status code.
  */
-export async function generateApiKey(): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/clients/register`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    }
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to generate API key");
+async function readErrorMessage(response: Response): Promise<string> {
+  if (response.status === 429) {
+    return "Trop de requêtes envoyées. Patientez quelques minutes avant de réessayer.";
   }
 
-  const data = await response.json();
+  try {
+    const body = (await response.json()) as ApiErrorBody;
+    return body.detail ?? body.error ?? body.message ?? `Erreur ${response.status}`;
+  } catch {
+    return `Erreur ${response.status}`;
+  }
+}
+
+/**
+ * Single entry point for every backend call: injects the JSON headers, applies a
+ * hard timeout so a hung worker cannot freeze the UI, and normalises errors.
+ */
+async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init.headers },
+      // The caller signal (unmount, new run) and the hard timeout must both be
+      // able to abort the request, hence the composition instead of a bare timeout.
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+    });
+  } catch (cause) {
+    if (init.signal?.aborted) {
+      throw new Error("Requête annulée.", { cause });
+    }
+    if (cause instanceof DOMException && cause.name === "TimeoutError") {
+      throw new Error("Le serveur ne répond pas. Vérifiez que l'API est démarrée.", { cause });
+    }
+    throw new Error("Connexion au serveur impossible.", { cause });
+  }
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response));
+  }
+
+  return (await response.json()) as T;
+}
+
+/**
+ * Register a new client and obtain its secret API key.
+ * The backend rate-limits this route, so callers must reuse the stored key.
+ */
+export async function generateApiKey(): Promise<string> {
+  const data = await requestJson<{ api_key: string }>("/clients/register", { method: "POST" });
   return data.api_key;
 }
 
 /**
- * Updates the webhook URL for a given API key
+ * Update the webhook URL for a given API key.
  */
 export async function updateWebhook(apiKey: string, webhookUrl: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/clients/webhook`, {
+  await requestJson<unknown>("/clients/webhook", {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-Key": apiKey
-    },
-    body: JSON.stringify({ webhook_url: webhookUrl })
+    headers: { "X-API-Key": apiKey },
+    body: JSON.stringify({ webhook_url: webhookUrl }),
   });
-
-  if (!response.ok) {
-    let errorMessage = "Failed to update webhook";
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.error || errorData.detail || errorMessage;
-    } catch {
-      // Ignore
-    }
-    throw new Error(errorMessage);
-  }
 }
 
 /**
- * Creates a checkout session for a given plan
+ * Create a checkout session for a given plan.
  */
 export async function createCheckoutSession(apiKey: string, planId: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/billing/checkout`, {
+  const data = await requestJson<{ checkout_url: string }>("/billing/checkout", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-Key": apiKey
-    },
-    body: JSON.stringify({ plan_id: planId })
+    headers: { "X-API-Key": apiKey },
+    body: JSON.stringify({ plan_id: planId }),
   });
-
-  if (!response.ok) {
-    throw new Error("Failed to create checkout session");
-  }
-
-  const data = await response.json();
   return data.checkout_url;
 }
 
 /**
- * Submits a video URL for analysis
+ * Submit a video URL for analysis, optionally with the previous episode so the
+ * audio engine can align both fingerprints instead of cold-starting.
  */
-export async function submitVideoForAnalysis(videoUrl: string, apiKey: string, previousVideoUrl?: string): Promise<any> {
-  const body: any = { video_url: videoUrl, video_id: `vid_${Date.now()}` };
+export async function submitVideoForAnalysis(
+  videoUrl: string,
+  apiKey: string,
+  previousVideoUrl?: string,
+  signal?: AbortSignal,
+): Promise<SubmitTaskResponse> {
+  const payload: Record<string, string> = {
+    video_url: videoUrl,
+    video_id: `vid_${Date.now()}`,
+  };
+
   if (previousVideoUrl) {
-    body.previous_video_url = previousVideoUrl;
+    payload.previous_video_url = previousVideoUrl;
   }
 
-  const response = await fetch(`${API_BASE_URL}/analyze`, {
+  return requestJson<SubmitTaskResponse>("/analyze", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-API-Key": apiKey
-    },
-    body: JSON.stringify(body)
+    headers: { "X-API-Key": apiKey },
+    body: JSON.stringify(payload),
+    signal,
   });
-
-  if (!response.ok) {
-    let errorMessage = "Failed to submit video";
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.error || errorData.detail || errorMessage;
-    } catch {
-      // Ignore JSON parse error if response is not JSON
-    }
-    throw new Error(errorMessage);
-  }
-
-  return response.json();
 }
 
 /**
- * Queries the status/result of an analysis task
+ * Query the status or result of a submitted analysis task.
  */
-export async function checkTaskStatus(taskId: string, apiKey?: string): Promise<any> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json"
-  };
-  if (apiKey) {
-    headers["X-API-Key"] = apiKey;
-  }
-
-  const response = await fetch(`${API_BASE_URL}/analyze/${taskId}`, {
+export async function checkTaskStatus(
+  taskId: string,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<TaskStatusResponse> {
+  return requestJson<TaskStatusResponse>(`/analyze/${encodeURIComponent(taskId)}`, {
     method: "GET",
-    headers
+    headers: { "X-API-Key": apiKey },
+    signal,
   });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch task result");
-  }
-
-  return response.json();
 }
