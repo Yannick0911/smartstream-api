@@ -99,6 +99,35 @@ systématiquement :
 - **Typographie cinétique + bruit de fond** : révélation lettre par
   lettre au chargement + canvas de bruit/grain animé en arrière-plan.
 
+## Performance et accessibilité du motion design (non négociable en 2026)
+
+- **`prefers-reduced-motion` : table stakes, pas une option.** Toute
+  animation non essentielle doit être encapsulée dans
+  `@media (prefers-reduced-motion: no-preference)` plutôt que d'être le
+  comportement par défaut qu'on désactive ensuite — l'inverse est plus
+  de code et moins fiable. Rattaché à WCAG 2.3.3. Teste toi-même en
+  activant "Réduire les animations" dans les paramètres d'accessibilité
+  du système avant de livrer — c'est le seul moyen fiable de repérer ce
+  qui n'est pas protégé.
+- **Priorité aux animations CSS pilotées par le scroll (scroll-driven
+  animations), natives et sans JS, désormais standard dans tous les
+  navigateurs majeurs** — elles couvrent la majorité des effets de
+  scrolltelling simples. Ne sors GSAP que pour le tiers restant
+  réellement complexe (morphing SVG, séquences précises) — GSAP,
+  ScrollTrigger et SplitText sont gratuits en intégralité depuis 2025,
+  plus de raison de les éviter pour une histoire de licence, mais ça ne
+  dispense pas de vérifier si une animation CSS native suffirait déjà.
+- **Le motion design est maintenant jugé par les Core Web Vitals, pas
+  a côté.** Une animation JS lourde qui retarde la réponse à
+  l'interaction dégrade directement l'INP (déjà couvert dans
+  `20-launch-checklist.md`) — n'anime que `transform` et `opacity`
+  (traités par le compositeur, sans recalcul de layout), et ne charge le
+  code d'animation que sur les sections qui en ont réellement besoin.
+- **Patterns datés à éviter** : apparition en fondu de chaque élément à
+  chaque chargement de page (lu comme daté, pénalise la vitesse perçue),
+  scroll-hijacking agité qui lutte contre la molette, spinners de
+  préchargement purement décoratifs.
+
 ## Extraction automatisée d'un site (à vérifier avant d'automatiser)
 
 Firecrawl (société réelle, service de crawl/extraction établi) propose un

@@ -20,6 +20,12 @@ Protection des données personnelles.
 - [ ] Documenter : finalité de la collecte, durée de conservation, mesures
       de sécurité, et les droits d'accès/rectification offerts à
       l'utilisateur.
+- [ ] **Si développement pour un client tiers (freelance/agence)** :
+      préciser explicitement dans le contrat que le développeur agit en
+      tant que *maître d'œuvre / sous-traitant technique*, et que la
+      qualité de *responsable de traitement* devant l'ARTCI incombe au
+      client donneur d'ordre — cette clause protège le développeur d'une
+      responsabilité légale qui n'est pas la sienne.
 
 ## RGPD — si audience ou utilisateurs dans l'UE
 

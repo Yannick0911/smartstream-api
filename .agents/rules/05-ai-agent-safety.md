@@ -141,3 +141,41 @@ fonctionnalité (demandes successives de type "ajoute X", "corrige Y",
 fonctionnalité avant de la considérer terminée — pas seulement un test
 fonctionnel. Le raffinement itératif dégrade la sécurité du code plus vite
 qu'il ne semble.
+
+## 8. Contre-audit par un second regard IA, avant tout code sensible en production
+
+Ne jamais livrer un bloc de code touchant à un flux financier, à
+l'authentification, ou à un webhook sans le soumettre à une session
+distincte de contre-audit adversarial — dans une nouvelle conversation,
+pas dans le fil qui a produit le code (un modèle qui vient d'écrire le
+code a un biais de confirmation sur son propre travail).
+
+Prompt à copier-coller tel quel, avec le code ou le schéma concerné collé
+à la suite :
+
+```
+Tu es le Lead Enterprise Architect & Chief Information Security Officer
+d'un groupe technologique. Tu es réputé pour ton intransigeance et ton
+sens aigu des failles invisibles.
+
+Voici le code/l'architecture que je m'apprête à déployer pour un système
+critique (paiement / authentification / gestion métier) :
+
+[COLLER LE CODE OU LE SCHÉMA ICI]
+
+Analyse ce travail sans complaisance, structuré selon ces 4 axes :
+1. Hypothèses non vérifiées : quelles présomptions sur le réseau, la
+   concurrence ou le comportement utilisateur menacent ce système ?
+2. Scénarios d'échec catastrophique : décris 3 situations réelles où ce
+   code échoue (crash réseau au mauvais moment, saturation mémoire,
+   corruption de données).
+3. Vulnérabilités de sécurité : injections, race conditions, absence
+   d'idempotence, fuite de données.
+4. Corrections minimales nécessaires pour rendre ce module fiable en
+   production, sans sur-complexifier la base de code.
+```
+
+Ce contre-audit ne remplace pas la revue humaine de la section 1 — c'est
+une couche supplémentaire, pas un substitut. Un modèle qui approuve son
+propre code dans le même fil de discussion n'apporte pas la même valeur
+qu'un second regard dans un contexte neuf.

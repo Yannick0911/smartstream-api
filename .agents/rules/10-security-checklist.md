@@ -156,6 +156,41 @@ c'est la faille la plus documentée du code généré par IA en 2025-2026
       ancien+nouveau secret pendant une fenêtre de recouvrement).
 - [ ] Jamais logger le payload complet ou le secret en clair.
 
+### Paiement mobile money (Wave, Orange Money, MTN MoMo) — fallback et idempotence
+
+Les passerelles mobile money ouest-africaines ont des retards de
+notification fréquents et des pannes ponctuelles — ne jamais dépendre
+d'un seul agrégateur pour un flux de paiement critique.
+
+- [ ] **Pattern de fallback stratégique** : paiement primaire via l'API
+      directe du fournisseur (ex. Wave) ; en cas d'erreur `5xx` ou de
+      timeout supérieur à 8 secondes, bascule automatique sur un
+      agrégateur de repli (CinetPay, Bizao, Hub2) plutôt que d'échouer la
+      transaction.
+- [ ] **Schéma d'idempotence dédié**, une ligne par tentative de
+      transaction avec une clé métier unique :
+      ```sql
+      CREATE TABLE payment_transactions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          order_id VARCHAR(64) NOT NULL UNIQUE,
+          provider VARCHAR(32) NOT NULL, -- 'wave', 'mtn', 'orange', 'cinetpay'
+          provider_reference VARCHAR(128),
+          amount NUMERIC(12, 2) NOT NULL,
+          currency VARCHAR(3) DEFAULT 'XOF',
+          status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+          raw_webhook_payload JSONB,
+          processed_at TIMESTAMP WITH TIME ZONE,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+      CREATE INDEX idx_payment_order ON payment_transactions(order_id);
+      ```
+      L'`order_id` unique empêche qu'un renvoi automatique de webhook par
+      l'opérateur télécom ne crédite deux fois le même client.
+- [ ] Ne jamais tester un flux de paiement mobile money uniquement en
+      local avec des données mockées — exposer le staging via un tunnel
+      (Cloudflare Tunnel, Ngrok) pour recevoir de vrais webhooks pendant
+      les ateliers de recette.
+
 ## En-têtes de sécurité HTTP
 
 - [ ] `Content-Security-Policy` sans `unsafe-inline` ni `unsafe-eval` — ces
