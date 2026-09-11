@@ -27,7 +27,7 @@ export default function Home() {
       <main>
         {/* Hero Section */}
         <section className="pt-24 pb-16 px-6 max-w-7xl mx-auto text-center">
-          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 bg-gradient-to-r from-white to-neutral-500 bg-clip-text text-transparent">
+          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 text-white">
             Automate Video Intelligence.<br />Reduce Subscriber Churn.
           </h1>
           <p className="text-lg md:text-xl text-neutral-400 max-w-3xl mx-auto mb-10 leading-relaxed">
