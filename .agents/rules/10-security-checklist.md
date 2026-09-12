@@ -167,6 +167,15 @@ Les passerelles mobile money ouest-africaines ont des retards de
 notification fréquents et des pannes ponctuelles — ne jamais dépendre
 d'un seul agrégateur pour un flux de paiement critique.
 
+- [ ] **Djamo** (néobanque ivoirienne, réelle et sérieuse — 1M+
+      utilisateurs, soutenue par Y Combinator/Partech) peut compléter la
+      liste des moyens de paiement proposés au client final (cartes
+      Visa émises par Djamo). **Vérifier avant intégration** si Djamo
+      expose une API marchande/checkout comparable à Wave/CinetPay — les
+      sources publiques la présentent surtout comme une app bancaire
+      grand public, pas confirmé comme passerelle de paiement web
+      intégrable au même titre que les autres.
+
 - [ ] **Pattern de fallback stratégique** : paiement primaire via l'API
       directe du fournisseur (ex. Wave) ; en cas d'erreur `5xx` ou de
       timeout supérieur à 8 secondes, bascule automatique sur un
