@@ -68,3 +68,86 @@ générés indépendamment.
       "node_modules|\.next|venv|dist|build"` — toute sortie non vide
       signale un dossier à untracker avec `git rm -r --cached`, même si
       le `.gitignore` le couvre déjà.
+
+## Organisation du dépôt — racine propre, documentation rangée
+
+La racine d'un dépôt donne la première impression du sérieux du projet
+(collaborateur, client, futur toi sur une autre machine) — elle reste
+minimale, pas encombrée de fichiers de suivi interne.
+
+- [ ] **Reste à la racine, nécessaire au fonctionnement** : `.agents/rules/`,
+      `PROJECT_STATUS.md`, `.gitignore`, `.env.example`,
+      `.pre-commit-config.yaml`, `README.md`.
+- [ ] **Va dans un dossier `docs/`, versionné mais rangé** : toute
+      documentation technique ou de suivi (architecture, décisions,
+      audits, dette technique, scorecards). Rien de tout ça n'est à
+      exclure du dépôt — c'est de la vraie documentation utile dans le
+      temps — mais ça n'a pas vocation à être visible en premier en
+      ouvrant le repo.
+- [ ] **À vérifier avant de committer** : les dossiers générés par des
+      outils tiers (`.claude/`, `.impeccable/`, etc.) — certains
+      contiennent de la configuration partagée légitimement utile à
+      committer (skills, règles), d'autres du cache/log de session sans
+      valeur versionnée. Ne pas committer par défaut sans avoir vérifié
+      la nature réelle du contenu.
+
+## README clair — exigence, pas suggestion vague
+
+Chaque dépôt a un `README.md` qui répond, dans cet ordre, sans exiger
+de lire le code pour comprendre le projet :
+
+- [ ] Nom du projet et une phrase claire de ce qu'il fait.
+- [ ] Stack technique utilisée.
+- [ ] Instructions d'installation/lancement en local, testées et
+      exactes (pas des commandes copiées d'un autre projet sans
+      vérifier qu'elles marchent ici).
+- [ ] Lien vers le déploiement en ligne si le projet est déployé.
+- [ ] Capture d'écran ou GIF si le projet a une interface visuelle.
+
+Un `README.md` vide, générique, ou laissé au contenu par défaut d'un
+outil de scaffolding n'est jamais acceptable comme état final d'un
+projet, même en phase de prototypage.
+
+## Fichier .claude/settings.json — utile en complément, jamais comme seule protection
+
+Un fichier `.claude/settings.json` à la racine peut restreindre les
+outils de Claude Code sur des patterns de fichiers — **mais le mécanisme
+`permissions.deny` est documenté comme buggé dans plusieurs cas réels**,
+notamment dans l'extension VS Code (dont Antigravity est un fork) où les
+règles ne sont parfois pas lues du tout. Ne jamais présenter ce fichier
+comme une garantie de sécurité — la vraie protection contre une fuite de
+secret reste `.gitignore` + gitleaks + push protection GitHub, déjà en
+place.
+
+Si utilisé quand même (défense en profondeur, sans illusion sur sa
+fiabilité), la syntaxe correcte exige toujours un nom d'outil en
+préfixe — jamais un glob nu :
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/.venv/**)",
+      "Read(**/.next/**)",
+      "Read(**/dist/**)",
+      "Read(**/*.mp4)",
+      "Read(**/*.png)",
+      "Read(**/*.jpg)",
+      "Read(**/coverage/**)",
+      "Read(**/*.log)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ]
+  }
+}
+```
+
+Pour un blocage réellement fiable des fichiers sensibles (pas juste une
+tentative), la voie recommandée par la communauté Claude Code est un
+hook PreToolUse (script qui intercepte l'appel d'outil avant exécution)
+— plus d'ingénierie qu'un fichier de config, mais réellement appliqué.
+Hors périmètre de cette version du kit ; à construire séparément si le
+besoin devient réel.

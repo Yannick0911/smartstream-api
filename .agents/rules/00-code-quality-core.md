@@ -104,6 +104,23 @@ Design).
   optimisation, un edge case contre-intuitif, une contrainte métier invisible
   dans le code.
 
+## 5bis. Clarté et maintenabilité — exigence explicite, pas une conséquence implicite des autres règles
+
+Le code produit doit rester lisible et maintenable par un développeur
+humain qui le découvre, pas seulement fonctionnel pour la machine — cette
+exigence est distincte du SRP/DRY/KISS de la section 1 (qui portent sur
+la structure) et de la politique de commentaires ci-dessus (qui porte sur
+l'explication) :
+- Noms de variables/fonctions qui décrivent leur rôle métier, jamais des
+  abréviations opaques ou des noms génériques (`data`, `temp`, `handler2`)
+  quand un nom précis coûte le même effort.
+- Une fonction ne mélange pas plusieurs niveaux d'abstraction (ex. une
+  boucle de bas niveau et un appel métier de haut niveau dans le même
+  bloc) — si ça arrive, extraire.
+- Le code qui semble malin ou compact au détriment de la lisibilité est
+  réécrit plus simplement, même si la version compacte "marche" — un
+  gain de concision qui coûte de la compréhension n'est pas un progrès.
+
 ## 6. Opérations asynchrones / bloquantes
 
 - **Ne jamais bloquer la boucle d'événements ou le thread principal** avec une
@@ -139,6 +156,12 @@ Design).
   traitée.
 - Aucune de ces trois portes n'est contournable par un "merge quand même" —
   si l'agent le propose, c'est un signal à questionner, pas à accepter.
+- **Ces trois portes sont automatisées via GitHub Actions dès que le
+  projet a un dépôt distant** (workflow qui tourne les tests + le scan de
+  secrets à chaque push/pull request) — une vérification qui dépend de
+  la mémoire de l'agent pour être relancée manuellement à chaque fois
+  finit par être oubliée ; une vérification qui tourne automatiquement à
+  chaque push ne l'est jamais.
 
 ## 10. Observabilité
 
