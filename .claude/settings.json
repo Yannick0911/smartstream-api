@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/.venv/**)",
+      "Read(**/.next/**)",
+      "Read(**/dist/**)",
+      "Read(**/*.mp4)",
+      "Read(**/*.png)",
+      "Read(**/*.jpg)",
+      "Read(**/coverage/**)",
+      "Read(**/*.log)",
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ]
+  }
+}
