@@ -196,3 +196,50 @@ de bonnes chances d'être silencieusement ignorée. La pratique qui marche
 réellement, à appliquer toi-même : commit dès qu'un morceau de travail
 cohérent est validé, et ouvre une session fraîche pour la tâche suivante
 plutôt que de laisser une seule conversation s'étirer indéfiniment.
+
+## 15. PROJECT_STATUS.md — mémoire de projet portable entre sessions et outils
+
+Chaque projet maintient un unique fichier `PROJECT_STATUS.md` à sa
+racine — la mémoire de travail que n'importe quelle session future (Claude
+Code, Gemini dans Antigravity, ou l'utilisateur lui-même) doit lire en
+premier avant d'agir, pour ne pas redemander un contexte déjà établi.
+
+- **Ce n'est pas un journal chronologique.** Il ne s'agit pas d'empiler
+  des entrées datées au fil du temps — un tel fichier grossit sans limite
+  et devient trop coûteux à relire, exactement le problème identifié pour
+  `CLAUDE.md` ("lu à chaque message, s'il est trop gros c'est la
+  faillite"). `PROJECT_STATUS.md` est une **photo de l'état actuel** : il
+  se réécrit à chaque mise à jour, il ne s'additionne pas.
+- **Format attendu**, dans cet ordre :
+  ```markdown
+  # PROJECT_STATUS.md
+
+  ## Stack et décisions clés
+  (langage, framework, base de données, hébergement — et le "pourquoi"
+  uniquement si un choix a été debattu et pourrait resurgir)
+
+  ## État actuel
+  (liste courte de faits vérifiables : ce qui fonctionne, ce qui est
+  deployé, ce qui est teste)
+
+  ## En cours
+  (ce qui se travaille activement au moment de la derniere mise a jour)
+
+  ## Bloquant / en attente d'une décision utilisateur
+  (rien de plus frustrant qu'une session qui ignore un point deja
+  identifie comme bloque)
+
+  ## Dernière session
+  (2-3 lignes maximum — pas un compte-rendu detaille, l'historique
+  detaille existe deja dans `git log` et les rapports de phase produits
+  par ailleurs, ne le duplique pas ici)
+  ```
+- **L'historique détaillé existe déjà ailleurs** : `git log` et les
+  rapports d'audit/de phase déjà produits pour ce projet sont la source
+  de vérité pour "qu'est-ce qui s'est passé et quand" — `PROJECT_STATUS.md`
+  ne duplique jamais ce contenu, il pointe dessus si nécessaire.
+- Si un fichier de suivi de projet existe déjà sous un autre nom
+  (`MEMORY.md`, `PROJECT_STATE.md`, etc.), consolide son contenu réel dans
+  `PROJECT_STATUS.md` selon ce format — ne perds aucune information
+  substantielle dans la consolidation, et signale dans le rapport ce qui a
+  été fusionné plutôt que de supprimer l'ancien fichier en silence.

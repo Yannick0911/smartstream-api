@@ -58,3 +58,13 @@ générés indépendamment.
       cache qui réapparaît dans les changements après un `git rm -r
       --cached` suivi d'un commit signale un `.gitignore` mal placé
       (mauvais chemin relatif) plutôt qu'un cache légitime.
+- [ ] **Piège fréquent, découvert en pratique** : un `.gitignore` correct
+      n'agit que sur les fichiers pas encore suivis — il ne "détrack"
+      jamais rétroactivement un fichier déjà indexé avant son ajout.
+      Un projet peut donc avoir `node_modules/`/`.next/`/`venv/`
+      massivement suivis malgré un `.gitignore` qui semble irréprochable.
+      Vérification qui détecte ce cas, à faire une fois par projet et
+      pas seulement en cas de doute : `git ls-files | grep -E
+      "node_modules|\.next|venv|dist|build"` — toute sortie non vide
+      signale un dossier à untracker avec `git rm -r --cached`, même si
+      le `.gitignore` le couvre déjà.

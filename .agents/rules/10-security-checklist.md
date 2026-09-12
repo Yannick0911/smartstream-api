@@ -41,6 +41,11 @@ la gestion des erreurs aussi.
       équivalent) — ne pas se reposer uniquement sur la vigilance humaine.
 - [ ] Côté client, seule une clé **publique** est exposée. La clé secrète
       ne quitte jamais le serveur.
+- [ ] Envisager **dotenvx** (`dotenvx.com`) pour chiffrer les valeurs du
+      `.env` (clé publique intégrée au fichier, clé privée séparée jamais
+      commitée) — défense en profondeur si le fichier fuit malgré tout
+      (repo exposé, backup volé, CI compromis) : les valeurs restent
+      inutilisables sans la clé privée.
 
 ## Authentification & mots de passe
 
@@ -211,6 +216,15 @@ d'un seul agrégateur pour un flux de paiement critique.
       avec revue avant merge, pas d'auto-merge aveugle.
 - [ ] Voir `05-ai-agent-safety.md` pour le protocole anti-slopsquatting
       avant d'accepter une dépendance suggérée par l'agent.
+- [ ] **Vérification ponctuelle mais prioritaire (menace active fin
+      2025-2026)** : campagnes de scan de masse en cours ciblant
+      spécifiquement Next.js et Vite pour voler des `.env` — vérifier la
+      version installée contre CVE-2026-39364 (lecture de fichiers via
+      Vite), CVE-2025-55182 "React2Shell" (Next.js, 900+ compromissions
+      confirmées à ce jour), et CVE-2025-29927 (contournement de
+      middleware Next.js). Une version vulnérable identifiée est un motif
+      suffisant pour prioriser une mise à jour même majeure, en
+      coordination avec l'utilisateur si le projet est en production.
 
 ## Journalisation & gestion des erreurs
 
