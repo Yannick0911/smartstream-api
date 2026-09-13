@@ -61,6 +61,31 @@ commerce physique — restaurant, salon, boutique)
       `20-launch-checklist.md` — rappelé ici car ça fait partie du même
       ressenti d'ensemble, pas un point technique isolé).
 
+## Cinq choix délibérés qui distinguent un rendu haut de gamme
+
+Pas des règles absolues — des choix à trancher consciemment plutôt que
+laisser l'agent décider par défaut :
+
+- [ ] **Mode sombre envisagé intentionnellement**, pas par défaut ni par
+      opposition — beaucoup de marques premium (Linear, Vercel, Apple sur
+      certaines pages) utilisent un fond sombre pour isoler le contenu et
+      intensifier une couleur d'accent unique.
+- [ ] **Paire typographique choisie, jamais la police système par
+      défaut** (Inter/Roboto/Open Sans en titre) — une police de titre
+      distinctive change immédiatement la perception, même avec un
+      corps de texte classique en dessous.
+- [ ] **Espace blanc traité comme une directive de design à part
+      entière**, pas comme de l'espace inutilisé à combler.
+- [ ] **Hero avec les 5 éléments distincts** : promesse de valeur claire
+      (titre court, orienté résultat), sous-titre qui apporte une
+      précision concrète, un seul CTA principal net, un visuel produit
+      qui donne envie de scroller, un signal de confiance immédiat (logo
+      client, chiffre concret, avis réel).
+- [ ] **Palette construite sur une répartition 60/30/10** (dominante /
+      secondaire / accent) plutôt qu'une accumulation de couleurs à
+      poids égal — l'accent (10%) réservé aux CTA et éléments actifs
+      uniquement, jamais dilué ailleurs sur la page.
+
 ## Ce que cette checklist ne peut pas remplacer
 
 Aucune règle ne rend un site "premium" à ta place — l'œil et la qualité

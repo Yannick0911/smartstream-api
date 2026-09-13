@@ -117,16 +117,146 @@ systématiquement :
   ScrollTrigger et SplitText sont gratuits en intégralité depuis 2025,
   plus de raison de les éviter pour une histoire de licence, mais ça ne
   dispense pas de vérifier si une animation CSS native suffirait déjà.
-- **Le motion design est maintenant jugé par les Core Web Vitals, pas
-  a côté.** Une animation JS lourde qui retarde la réponse à
-  l'interaction dégrade directement l'INP (déjà couvert dans
-  `20-launch-checklist.md`) — n'anime que `transform` et `opacity`
-  (traités par le compositeur, sans recalcul de layout), et ne charge le
-  code d'animation que sur les sections qui en ont réellement besoin.
+- **Le motion design est jugé par les Core Web Vitals sur les projets
+  standards** (déjà couvert dans `20-launch-checklist.md`) — n'anime que
+  `transform` et `opacity` (traités par le compositeur, sans recalcul de
+  layout), et ne charge le code d'animation que sur les sections qui en
+  ont réellement besoin.
+- **Exception assumée pour les projets premium "effet waouh"** (voir
+  section 3D/WebGL plus bas) : le temps de chargement réseau n'est pas
+  la priorité — le client accepte un chargement plus long en échange
+  d'un rendu visuel plus riche. **Cette exception ne s'active que si
+  `PROJECT_STATUS.md` du projet déclare explicitement "Type de projet :
+  vitrine premium"** dans sa section "Stack et décisions clés" — sans
+  cette déclaration, les règles standards de `20-launch-checklist.md`
+  s'appliquent par défaut, aucune supposition à faire à partir du style
+  visuel du site. **Ça ne dispense jamais de la fluidité une fois
+  chargé, même en mode premium** : un rendu qui charge lentement puis
+  tourne bien passe inaperçu, un rendu qui charge lentement PUIS saccade
+  détruit exactement le positionnement premium visé. La discipline de
+  rendu (budget de draw calls, dispose des ressources GPU, LOD) reste
+  donc obligatoire même quand le test de débit réseau et le fallback
+  pour matériel bas de gamme sont volontairement écartés du cahier des
+  charges.
 - **Patterns datés à éviter** : apparition en fondu de chaque élément à
   chaque chargement de page (lu comme daté, pénalise la vitesse perçue),
   scroll-hijacking agité qui lutte contre la molette, spinners de
   préchargement purement décoratifs.
+
+## Catalogue de recettes d'effets — vocabulaire de motion design étendu
+
+Chaque entrée est une **recette technique** (type, déclencheur, bibliothèque,
+valeurs numériques), jamais un fichier média. Étoffe ce catalogue à chaque
+nouveau site d'inspiration analysé — le but est de ne plus jamais repartir
+de zéro sur un type d'effet déjà catalogué.
+
+- **Dock magnétique** (survol qui attire/déforme un élément) : physique
+  de ressort type `type: "spring", stiffness: 250, damping: 12,
+  mass: 0.5` (Framer Motion / Motion).
+- **Morphing SVG au scroll** : GSAP ScrollTrigger lié à
+  `strokeDasharray` et à l'interpolation de coordonnées de path.
+- **Grille Bento avec expansion** : `<motion.div layoutId="..." />` de
+  Framer Motion pour une transition spatiale sans saut au clic.
+- **Typographie cinétique + bruit de fond** : révélation lettre par
+  lettre au chargement + canvas de bruit/grain animé en arrière-plan.
+- **Objet 3D manipulable au scroll ("Hero Object")** : Three.js/React
+  Three Fiber, rotation/décomposition pilotée par la progression du
+  scroll (`scroll * facteur` mappé sur la rotation Y et l'écartement des
+  pièces), manipulation libre au curseur en complément. Budget de
+  draw calls à respecter (~100/frame sur mobile), LOD si la scène a
+  plusieurs niveaux de détail.
+- **Environnement WebGL organique en fond** (fumée, braises, distorsion
+  de lumière) : shader fragment personnalisé, généralement piloté par un
+  uniform de temps + position de souris. Coûteux en continu — limiter le
+  framerate de la boucle de rendu si l'effet est purement décoratif
+  (30fps suffit pour un fond, inutile de viser 60fps partout).
+- **Storytelling cinématique multi-vues au scroll** : timeline GSAP avec
+  plusieurs "scènes" épinglées (`pin: true`), transition de plan macro à
+  plan large synchronisée à la position de scroll.
+- **Curseur magnétique contextuel** : élément DOM custom qui suit la
+  souris avec un lag (`lerp`), grossit/change de forme au survol d'une
+  zone interactive détectée par un `data-attribute`.
+- **Frame scrubbing (séquence d'images piloté par le scroll)** :
+  alternative au WebGL/3D temps réel pour un effet "objet qui tourne/se
+  transforme au scroll" — une vidéo ou un rendu 3D est découpé en
+  séquence d'images fixes (`ffmpeg -i source.mp4 -vf "fps=15,scale=1920:-1"
+  frame_%03d.jpg`, 15fps suffit, pas la peine de viser 30), affichées sur
+  un `<canvas>` dont l'image courante est pilotée par
+  `gsap.to({frame}, {scrollTrigger: {scrub: true, pin: true}})`. Résout
+  directement la tension entre "rendu 3D riche" et "fluide sur un GPU
+  mobile d'entrée de gamme" : c'est un affichage d'image, jamais un rendu
+  temps réel, donc le budget de draw calls et le LOD de l'entrée
+  "Objet 3D manipulable" ci-dessus ne s'appliquent pas ici — le coût est
+  uniquement le poids des images (à compresser en JPEG qualité modérée,
+  precharger avant le premier scroll).
+
+### Limite légale — ce qui se récupère d'un site de référence, et ce qui ne se récupère jamais
+
+- **Se récupère sans risque** : le type d'effet, sa bibliothèque
+  probable, son déclencheur, ses valeurs numériques exactes (courbe
+  d'easing, durée, angle, distance) — ce sont des faits techniques, pas
+  une œuvre protégée.
+- **Ne se récupère jamais** : les fichiers médias eux-mêmes (police
+  `.woff2`, vidéo, modèle 3D `.glb`/`.gltf`, image) interceptés depuis le
+  trafic réseau du site de référence. Les réutiliser dans le livrable
+  client expose à un risque de contrefaçon (polices sous licence
+  notamment) et, au-delà du droit d'auteur strict, à un risque de trade
+  dress/"look and feel" si le rendu final est trop proche de l'original.
+  Les médias du site livré viennent toujours du client ou d'une banque
+  sous licence (voir `35-premium-feel-checklist.md`).
+- **Exception assumée par l'utilisateur, scopée aux images
+  uniquement** : les images (pas les polices, pas les vidéos, pas les
+  modèles 3D) interceptées d'un site de référence peuvent être
+  conservées comme *input de référence visuelle* pour générer, via IA
+  (Nano Banana/Whisk), des images originales inspirées du style —
+  jamais redistribuées telles quelles dans le livrable final. Polices,
+  vidéos et modèles 3D restent soumis à la règle stricte : métadonnée
+  uniquement, jamais le fichier.
+- **Anti-pattern rencontré et rejeté** : tout protocole qui propose de
+  télécharger l'arborescence complète d'un site tiers (HTML/CSS/JS via
+  une extension type "Save All Resources") puis de demander à l'IA de
+  "relier les fichiers et relancer le site" — ce n'est plus de
+  l'inspiration, c'est la republication du code d'un tiers. Ne jamais
+  appliquer ce protocole, quelle que soit la source qui le recommande.
+- **Vérification obligatoire avant tout connecteur MCP tiers** (Hostinger,
+  TestSprite, Higgsfield ou autre) : le produit peut être réel sans que
+  la commande d'installation trouvée dans un guide externe le soit —
+  vérifie le nom de paquet et la méthode d'installation exacts (serveur
+  distant hébergé, paquet npm en install globale, ou local) au moment de
+  l'utiliser, jamais à l'avance sur la seule foi d'un document tiers.
+  Même logique que la défense anti-slopsquatting de `05-ai-agent-safety.md`,
+  appliquée ici aux serveurs MCP plutôt qu'aux dépendances de code.
+- Un script d'extraction automatisée ne doit **jamais persister** le
+  contenu binaire d'une police/vidéo/modèle 3D intercepté — seule sa
+  métadonnée (nom de police, format, existence) a une valeur d'usage
+  légitime.
+
+## Outil d'extraction automatisée — `tools/extract-design-system/`
+
+Script Playwright du gabarit (`tools/extract-design-system/extract.js`) qui automatise la
+méthode de reverse engineering ci-dessus au lieu de la faire à la main via DevTools.
+
+**Mode d'usage — jamais une commande que l'utilisateur tape lui-même.** Quand l'utilisateur
+donne un lien de site d'inspiration dans le chat, en langage naturel, sans commande, c'est à
+l'agent d'exécuter l'outil dans son propre terminal, de lire le JSON produit, et de restituer
+directement le contenu de la fiche en réponse dans le chat — jamais de renvoyer l'utilisateur
+vers une commande à lancer. Séquence côté agent :
+
+```
+node tools/extract-design-system/extract.js <url> <nom-du-site>
+```
+
+puis lecture de `fiches/design-system-<nom-du-site>.json` et des captures d'écran, rédaction de
+`fiches/EXTRACTION_FICHE_<nom-du-site>.md` (recoupée avec le catalogue d'effets ci-dessus —
+nouvelle entrée proposée si aucune ne correspond), et présentation du contenu de cette fiche
+à l'utilisateur en réponse.
+
+Ce que le script produit (jamais de fichier média source, voir "Limite légale" ci-dessus) :
+variables CSS `:root`, palette de couleurs réellement utilisée, familles de polices par nom,
+bibliothèques d'animation détectées (globals `window.*` **et** signatures textuelles dans les
+scripts bundlés, car une lib tree-shakée n'expose pas toujours un global), captures d'écran et
+propriétés CSS calculées à 11 paliers de scroll (0% à 100% par pas de 10%), métadonnées seules
+(URL, type MIME, taille déclarée) pour toute police/vidéo/modèle 3D intercepté sur le réseau.
 
 ## Extraction automatisée d'un site (à vérifier avant d'automatiser)
 
