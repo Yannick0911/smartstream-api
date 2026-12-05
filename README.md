@@ -1,4 +1,4 @@
-# SmartStream API — Async B2B Video Intro/Outro Detection Engine
+# SmartStream API | Async B2B Video Intro/Outro Detection Engine
 
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Async-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -69,4 +69,4 @@ arq smartstream_core.worker.WorkerSettings
 
 ## Author
 
-Built by **Yannick Sica** — Full-Stack Engineer & AI-Native Solo Builder (Abidjan, Côte d'Ivoire).
+Built by **Yannick Sica** | Full-Stack Engineer & AI-Native Solo Builder (Abidjan, Côte d'Ivoire).
