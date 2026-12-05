@@ -37,14 +37,13 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Reject anything that is not a plain http(s) URL before it reaches the network.
- * The backend re-validates against SSRF, this is purely to fail fast client-side
- * and to keep javascript: or file: payloads out of the request entirely.
+ * Accept http(s) or file:// URLs for network and local development testing.
+ * The backend re-validates against SSRF, allowing file:// only in development.
  */
 function isSupportedMediaUrl(candidate: string): boolean {
   try {
     const parsed = new URL(candidate.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
+    return parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "file:";
   } catch {
     return false;
   }
@@ -130,12 +129,12 @@ export default function DemoWidget() {
 
   const handleAnalyze = async () => {
     if (!isSupportedMediaUrl(videoUrl)) {
-      toast.error("Renseignez une URL http(s) valide pour l'épisode courant.");
+      toast.error("Renseignez une URL http(s) ou file:// valide pour l'épisode courant.");
       return;
     }
 
     if (isComparisonMode && !isSupportedMediaUrl(previousVideoUrl)) {
-      toast.error("Renseignez une URL http(s) valide pour l'épisode précédent.");
+      toast.error("Renseignez une URL http(s) ou file:// valide pour l'épisode précédent.");
       return;
     }
 

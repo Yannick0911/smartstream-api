@@ -1,0 +1,645 @@
+{
+  "run_id": "2026-08-17T21:46:57Z",
+  "protocol": "QA_CRASH_TEST.md",
+  "generated_at": "2026-08-17T21:49:10.292366+00:00",
+  "operator_uncertainty_s": 2.0,
+  "thresholds": {
+    "outro_conform_s": 2.0,
+    "outro_degraded_s": 5.0,
+    "intro_conform_s": 2.0,
+    "intro_degraded_s": 4.0
+  },
+  "environment": {
+    "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+    "worktree_clean": false,
+    "worktree_dirty_entries": [
+      "M frontend/src/components/DemoWidget.tsx",
+      " M smartstream_core/MEMORY.md",
+      "?? scripts/",
+      "?? tests/"
+    ],
+    "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+    "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+    "opencv": "4.9.0",
+    "numpy": "1.26.4",
+    "cpu_logical": "12",
+    "memory_total_gb": "7",
+    "load_average": 1.269,
+    "load_average_ceiling": 0.5,
+    "load_compliant": false,
+    "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+  },
+  "campaign_verdict": {
+    "verdict": "NO-GO",
+    "clauses": [
+      {
+        "clause": "S1-05 conforme sur >= 5 / 6",
+        "satisfied": false,
+        "detail": "0/6 : aucun"
+      },
+      {
+        "clause": "Zero echec S1-05 non explique par S1-03",
+        "satisfied": false,
+        "detail": "['LA-01', 'LA-02', 'LA-04']"
+      },
+      {
+        "clause": "Zero fausse certitude S1-10",
+        "satisfied": false,
+        "detail": "['LA-02', 'LA-04']"
+      },
+      {
+        "clause": "Zero faux positif Regime B sur LA-04",
+        "satisfied": false,
+        "detail": "['LA-04']"
+      },
+      {
+        "clause": "S2-07 conforme",
+        "satisfied": false,
+        "detail": "erreur = 14.74 s"
+      },
+      {
+        "clause": "S1-20 determinisme",
+        "satisfied": true,
+        "detail": "stable"
+      },
+      {
+        "clause": "S2-12 non-regression visuelle",
+        "satisfied": true,
+        "detail": "identique"
+      }
+    ]
+  },
+  "wall_seconds": 132.563,
+  "records": [
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-01/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-01",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 2775.0,
+        "intro_start_s": 176.0,
+        "intro_end_s": 192.0,
+        "outro_start_s": 2731.0,
+        "credits_duration_s": 44.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 2595.048,
+        "end": 2775.048,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 2595.048,
+        "end": 2775.048,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 2775.048,
+        "duration_gt_delta_s": 0.048,
+        "window_start_s": 2595.048,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": true,
+        "window_deficit_s": -135.952,
+        "outro_abs_error_s": 135.952,
+        "outro_signed_error_s": -135.952,
+        "triggering_regime": "none",
+        "regime_a_candidate_s": null,
+        "regime_b_candidate_s": null,
+        "competing_candidate_s": null,
+        "unrefined_fallback": true,
+        "cut_count": 20,
+        "cut_threshold": 11520.0,
+        "cut_threshold_component": "floor",
+        "median_window_luminance": 38.248,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4315,
+        "post_credits_confusion": "VN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 7.187,
+        "cpu_per_window_span": 0.04,
+        "peak_rss_mb": 138.09,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-REG-B-FN"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-02/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-02",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 2778.0,
+        "intro_start_s": 127.0,
+        "intro_end_s": 143.0,
+        "outro_start_s": 2734.0,
+        "credits_duration_s": 44.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 2685.048,
+        "end": 2777.256,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 2685.048,
+        "end": 2777.256,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 2777.256,
+        "duration_gt_delta_s": -0.744,
+        "window_start_s": 2597.256,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": true,
+        "window_deficit_s": -136.744,
+        "outro_abs_error_s": 48.952,
+        "outro_signed_error_s": -48.952,
+        "triggering_regime": "A",
+        "regime_a_candidate_s": 2685.0476666666664,
+        "regime_b_candidate_s": null,
+        "competing_candidate_s": null,
+        "unrefined_fallback": false,
+        "cut_count": 35,
+        "cut_threshold": 14924.456,
+        "cut_threshold_component": "statistical",
+        "median_window_luminance": 40.349,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4315,
+        "post_credits_confusion": "VN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 5.485,
+        "cpu_per_window_span": 0.03,
+        "peak_rss_mb": 126.91,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-REG-B-FN",
+        "E-REG-A",
+        "E-CONF"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-03/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-03",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 10871.0,
+        "intro_start_s": 117.0,
+        "intro_end_s": 151.0,
+        "outro_start_s": 10148.0,
+        "credits_duration_s": 723.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 10691.4015,
+        "end": 10871.4015,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 10691.4015,
+        "end": 10871.4015,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 10871.401,
+        "duration_gt_delta_s": 0.401,
+        "window_start_s": 10691.401,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": false,
+        "window_deficit_s": 543.401,
+        "outro_abs_error_s": 543.401,
+        "outro_signed_error_s": 543.401,
+        "triggering_regime": "none",
+        "regime_a_candidate_s": null,
+        "regime_b_candidate_s": null,
+        "competing_candidate_s": null,
+        "unrefined_fallback": true,
+        "cut_count": 0,
+        "cut_threshold": 28058.254,
+        "cut_threshold_component": "statistical",
+        "median_window_luminance": 20.399,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4320,
+        "post_credits_confusion": "VN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 8.062,
+        "cpu_per_window_span": 0.045,
+        "peak_rss_mb": 144.05,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-WIN"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-04/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-04",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 4683.0,
+        "intro_start_s": 0.0,
+        "intro_end_s": 109.0,
+        "outro_start_s": 4602.0,
+        "credits_duration_s": 81.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 4502.73,
+        "end": 4682.688,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 4502.73,
+        "end": 4682.688,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 4682.688,
+        "duration_gt_delta_s": -0.312,
+        "window_start_s": 4502.688,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": true,
+        "window_deficit_s": -99.312,
+        "outro_abs_error_s": 99.27,
+        "outro_signed_error_s": -99.27,
+        "triggering_regime": "B",
+        "regime_a_candidate_s": null,
+        "regime_b_candidate_s": 4502.729666666667,
+        "competing_candidate_s": null,
+        "unrefined_fallback": false,
+        "cut_count": 10,
+        "cut_threshold": 11520.0,
+        "cut_threshold_component": "floor",
+        "median_window_luminance": 12.931,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4320,
+        "post_credits_confusion": "VN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 9.042,
+        "cpu_per_window_span": 0.05,
+        "peak_rss_mb": 136.94,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-REG-B-FP",
+        "E-CONF"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-05/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-05",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 7418.0,
+        "intro_start_s": 0.0,
+        "intro_end_s": 38.0,
+        "outro_start_s": 7023.0,
+        "credits_duration_s": 395.0,
+        "post_credits_start_s": 7416.0,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 7299.191288,
+        "end": 7479.191288,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 7299.191288,
+        "end": 7479.191288,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 7479.191,
+        "duration_gt_delta_s": 61.191,
+        "window_start_s": 7299.191,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": false,
+        "window_deficit_s": 276.191,
+        "outro_abs_error_s": 276.191,
+        "outro_signed_error_s": 276.191,
+        "triggering_regime": "none",
+        "regime_a_candidate_s": null,
+        "regime_b_candidate_s": null,
+        "competing_candidate_s": null,
+        "unrefined_fallback": true,
+        "cut_count": 7,
+        "cut_threshold": 14698.205,
+        "cut_threshold_component": "statistical",
+        "median_window_luminance": 12.581,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4320,
+        "post_credits_confusion": "FN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 15.349,
+        "cpu_per_window_span": 0.085,
+        "peak_rss_mb": 133.03,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-WIN",
+        "E-PC-FN"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-06/S1",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-06",
+      "scenario": 1,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 2655.0,
+        "intro_start_s": 112.0,
+        "intro_end_s": 138.0,
+        "outro_start_s": 2452.0,
+        "credits_duration_s": 203.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 2474.229,
+        "end": 2654.229,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "replay_output": {
+        "start": 2474.229,
+        "end": 2654.229,
+        "confidence_score": 75.0,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "duration_probed_s": 2654.229,
+        "duration_gt_delta_s": -0.771,
+        "window_start_s": 2474.229,
+        "window_span_s": 180.0,
+        "window_covers_ground_truth": false,
+        "window_deficit_s": 22.229,
+        "outro_abs_error_s": 22.229,
+        "outro_signed_error_s": 22.229,
+        "triggering_regime": "none",
+        "regime_a_candidate_s": null,
+        "regime_b_candidate_s": null,
+        "competing_candidate_s": null,
+        "unrefined_fallback": true,
+        "cut_count": 8,
+        "cut_threshold": 11520.0,
+        "cut_threshold_component": "floor",
+        "median_window_luminance": 26.539,
+        "scroll_guard_margin": null,
+        "frames_analysed": 4320,
+        "post_credits_confusion": "VN",
+        "post_credits_abs_error_s": null,
+        "cpu_seconds": 7.739,
+        "cpu_per_window_span": 0.043,
+        "peak_rss_mb": 126.86,
+        "ffmpeg_zombies": 0,
+        "deterministic": true
+      },
+      "defect_codes": [
+        "E-WIN"
+      ],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    },
+    {
+      "run_id": "2026-08-17T21:46:57Z/LA-02/S2",
+      "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+      "media_ref": "LA-02",
+      "previous_media_ref": "LA-01",
+      "scenario": 2,
+      "environment": {
+        "commit": "6ec9b53d9b09c7130398c7934e70be9470407e06",
+        "worktree_clean": false,
+        "worktree_dirty_entries": [
+          "M frontend/src/components/DemoWidget.tsx",
+          " M smartstream_core/MEMORY.md",
+          "?? scripts/",
+          "?? tests/"
+        ],
+        "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+        "fpcalc": "fpcalc version 1.5.1 (FFmpeg Lavc58.134.100 Lavf58.76.100 SwR3.9.100)",
+        "opencv": "4.9.0",
+        "numpy": "1.26.4",
+        "cpu_logical": "12",
+        "memory_total_gb": "7",
+        "load_average": 1.269,
+        "load_average_ceiling": 0.5,
+        "load_compliant": false,
+        "uptime": "23:46:57 up  2:35,  1 user,  load average: 1,27, 1,07, 1,04"
+      },
+      "ground_truth": {
+        "duration_s": 2778.0,
+        "intro_start_s": 127.0,
+        "intro_end_s": 143.0,
+        "outro_start_s": 2734.0,
+        "credits_duration_s": 44.0,
+        "post_credits_start_s": null,
+        "operator_uncertainty_s": 2.0
+      },
+      "engine_output": {
+        "start": 126.65,
+        "end": 128.26,
+        "confidence_score": 100.0
+      },
+      "visual_output": {
+        "start": 2685.048,
+        "end": 2777.256,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "visual_reference_scenario_one": {
+        "start": 2685.048,
+        "end": 2777.256,
+        "confidence_score": 92.5,
+        "has_post_credits_scene": false,
+        "post_credits_start": null
+      },
+      "metrics": {
+        "fingerprint_frames_current": 1432,
+        "fingerprint_frames_previous": 1432,
+        "fingerprint_cap_seconds": 180.0,
+        "matrix_dimensions": "1432 x 1432",
+        "matrix_footprint_mb": 7.833,
+        "fingerprint_cpu_seconds": 0.348,
+        "alignment_cpu_seconds": 4.838,
+        "total_cpu_seconds": 5.205,
+        "quantisation_floor_s": 0.1238,
+        "intro_abs_error_s": 14.74,
+        "silent_rejection": false,
+        "cross_visual_identical": true,
+        "peak_rss_mb": 49.29,
+        "ffmpeg_zombies": 0
+      },
+      "defect_codes": [],
+      "verdict": "ECHEC",
+      "operator": "run_qa_campaign.py"
+    }
+  ]
+}

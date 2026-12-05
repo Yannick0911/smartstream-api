@@ -1,0 +1,47 @@
+{
+    "operator_uncertainty_s": 2.0,
+    "media": {
+        "LA-01": {
+            "intro_start_s": "02:56",
+            "intro_end_s": "03:12",
+            "outro_start_s": "45:31",
+            "credits_duration_s": "00:44",
+            "post_credits_start_s": null
+        },
+        "LA-02": {
+            "intro_start_s": "02:07",
+            "intro_end_s": "02:23",
+            "outro_start_s": "45:34",
+            "credits_duration_s": "00:44",
+            "post_credits_start_s": null
+        },
+        "LA-03": {
+            "intro_start_s": "01:57",
+            "intro_end_s": "02:31",
+            "outro_start_s": "02:49:08",
+            "credits_duration_s": "12:03",
+            "post_credits_start_s": null
+        },
+        "LA-04": {
+            "intro_start_s": "00:00",
+            "intro_end_s": "01:49",
+            "outro_start_s": "01:16:42",
+            "credits_duration_s": "01:21",
+            "post_credits_start_s": null
+        },
+        "LA-05": {
+            "intro_start_s": "00:00",
+            "intro_end_s": "00:38",
+            "outro_start_s": "01:57:03",
+            "credits_duration_s": "06:35",
+            "post_credits_start_s": "02:03:36"
+        },
+        "LA-06": {
+            "intro_start_s": "01:52",
+            "intro_end_s": "02:18",
+            "outro_start_s": "40:52",
+            "credits_duration_s": "03:23",
+            "post_credits_start_s": null
+        }
+    }
+}
