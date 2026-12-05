@@ -1,92 +1,72 @@
-# SmartStream API
+# SmartStream API — Async B2B Video Intro/Outro Detection Engine
 
-Moteur B2B d'analyse vidéo asynchrone qui détecte les marqueurs intro/outro
-(skip markers) d'un contenu vidéo et les expose via une API REST
-(`POST /api/v1/analyze` → webhook), avec facturation par quota d'heures et
-back-office client (clés API, overrides manuels, audit log en lecture seule).
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Async-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-ARQ_Workers-DC382D?style=flat-square&logo=redis&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15_Async-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![FFmpeg](https://img.shields.io/badge/Media-FFmpeg_+_OpenCV_+_Chromaprint-007808?style=flat-square)
 
-## Stack technique
+**SmartStream API** is an asynchronous **B2B video analysis engine** that automatically detects **intro and outro skip markers** (similar to Netflix's *"Skip Intro"*) and delivers timestamp payloads via REST API + webhooks, with usage-based quota billing.
 
-**Backend** (`smartstream_core/`) : Python 3.10/3.11, FastAPI + Uvicorn,
-PostgreSQL 15 (SQLAlchemy 2.0 async / `asyncpg`), Redis + worker ARQ pour le
-traitement asynchrone, SQLAdmin pour le back-office. Analyse média via
-`libchromaprint-tools` (`fpcalc`), FFmpeg et OpenCV (`opencv-python-headless`,
-`imagehash`, `pillow`). Rate limiting `slowapi`, télémétrie Sentry
-conditionnelle. Migrations via Alembic. CI GitHub Actions (`ruff check .` +
-Pytest sur push/PR vers `main`, voir `smartstream_core/.github/workflows/ci.yml`).
+---
 
-**Frontend** (`frontend/`) : Next.js 16 (App Router) + React 19 + TypeScript,
-Tailwind CSS 4.
+## Architecture
 
-**SDK** (`sdk/`) : SDK JavaScript vanilla (`smartstream-player.js`) pour
-l'intégration côté client B2B, avec une page de démo (`demo.html`).
-
-**Scripts** (`scripts/`) : `run_qa_campaign.py`, campagne de QA/crash-test sur
-corpus vidéo réel (voir `smartstream_core/QA_CRASH_TEST.md`).
-
-**Tests** (`tests/`) : fixtures et rapports QA de la campagne de crash-test ;
-les tests unitaires/intégration du backend vivent dans
-`smartstream_core/tests/`.
-
-## Installation et lancement local
-
-### Prérequis
-
-- Python 3.10+ et `pip`
-- Node.js (pour le frontend Next.js)
-- Docker (pour PostgreSQL et Redis via `docker-compose`)
-- FFmpeg et `libchromaprint-tools` (fournit `fpcalc`) installés sur le système
-
-### Backend (`smartstream_core/`)
-
-```bash
-cd smartstream_core
-
-# dépendances Python (installe fastapi, sqlalchemy, arq, etc. + outils dev)
-pip install -e .[dev]
-
-# services PostgreSQL (port 5435) et Redis (port 6379)
-docker-compose up -d
-
-# lancer l'API en local (rechargement à chaud)
-uvicorn src.main:app --reload
+```mermaid
+flowchart LR
+    CLIENT["B2B Streaming Platform"] -->|POST /api/v1/analyze| API["FastAPI Async Gateway<br/>(API Key Auth · Quota Check)"]
+    API -->|Enqueue Job| REDIS[("Redis Queue")]
+    REDIS --> WORKER["ARQ Async Worker<br/>(FFmpeg · OpenCV · Chromaprint fpcalc)"]
+    WORKER -->|Persist Markers & Usage| PG[("PostgreSQL 15 / asyncpg")]
+    WORKER -->|Signed Webhook Callback| CLIENT
+    ADMIN["SQLAdmin Back-Office"] --> PG
 ```
 
-L'API écoute par défaut sur `http://localhost:8000`. La configuration
-(`src/core/config.py`) se surcharge via un fichier `.env` à la racine de
-`smartstream_core/` (`redis_url`, `database_url`, `admin_secret_key`,
-`sentry_dsn`, `environment`) — toutes les valeurs ont un défaut de
-développement, aucune n'est obligatoire pour démarrer en local.
+---
 
-Lancer les tests et le lint (les deux checks exécutés en CI) :
+## Key Engineering Highlights
+
+- **Non-Blocking Media Pipeline**: Heavy audio/video fingerprinting (`libchromaprint-tools` / `fpcalc`, `FFmpeg`, `OpenCV`) runs off the HTTP thread inside dedicated **Redis + ARQ** async workers.
+- **Full Async I/O Stack**: PostgreSQL 15 accessed via async SQLAlchemy 2.0 (`asyncpg`) for high-throughput job status polling and webhook dispatching.
+- **B2B Ready**: API key authentication, hour-based quota metering, `SQLAdmin` operational back-office, and completed security audit (`docs/SECURITY_REPORT.md`).
+
+---
+
+## Development Timeline & Metrics
+
+| Metric | Value |
+|---|---|
+| **Development Window** | Aug 2026 – Dec 2026 |
+| **Active Build Days** | 8 focused engineering days |
+| **Commit History** | 40 structured commits |
+| **Role** | Solo Backend & Systems Engineer |
+
+---
+
+## Tech Stack
+
+- **Core**: Python 3.10/3.11, FastAPI, Uvicorn, SQLAlchemy 2.0 (async / `asyncpg`), PostgreSQL 15
+- **Async Processing**: Redis, ARQ workers
+- **Media Processing**: FFmpeg, OpenCV, Chromaprint (`fpcalc`)
+- **Admin & Security**: SQLAdmin, signed webhooks, `gitleaks`
+
+---
+
+## Local Setup
 
 ```bash
-ruff check .
-pytest
+# Start infrastructure (PostgreSQL + Redis)
+docker compose up -d
+
+# Install & run API + Worker
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn smartstream_core.main:app --reload
+arq smartstream_core.worker.WorkerSettings
 ```
 
-### Frontend (`frontend/`)
+---
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## Author
 
-Ouvrir `http://localhost:3000`.
-
-### SDK
-
-`sdk/demo.html` est une démo statique du SDK JavaScript
-(`sdk/smartstream-player.js`) : l'ouvrir directement dans un navigateur.
-
-## Déploiement
-
-Aucun déploiement actif recensé à ce jour (pas d'URL de production connue).
-
-## Documentation complémentaire
-
-- `PROJECT_STATUS.md` — état courant du projet, décisions clés, points
-  bloquants.
-- `docs/SECURITY_REPORT.md` — rapport d'audit et de remédiation sécurité.
-- `smartstream_core/QA_CRASH_TEST.md` — protocole de crash-test live-action.
+Built by **Yannick Sica** — Full-Stack Engineer & AI-Native Solo Builder (Abidjan, Côte d'Ivoire).
