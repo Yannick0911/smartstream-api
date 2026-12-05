@@ -1,10 +1,10 @@
-# Règles de qualité de code — Socle stack-agnostique
+# Règles de qualité de code - Socle stack-agnostique
 
 Ce fichier est chargé automatiquement par l'agent à chaque session (convention
 `.agents/rules/`). Il s'applique à TOUT projet, quel que soit le langage ou le
 framework. Les règles spécifiques à une stack (Python/FastAPI, Node/Next.js,
 etc.) vivent dans un fichier séparé sous `rules-extensions/` et se combinent à
-celui-ci — elles ne le remplacent jamais.
+celui-ci - elles ne le remplacent jamais.
 
 ## 0. Priorité et gestion des conflits
 
@@ -20,7 +20,7 @@ attendu, dans cet ordre :
 
 **Exception** : si le prompt lève explicitement et consciemment la règle
 pour ce cas précis ("je sais que ça déroge à X, fais-le quand même"),
-l'agent peut procéder sans redemander — la règle protège contre l'oubli
+l'agent peut procéder sans redemander - la règle protège contre l'oubli
 involontaire, pas contre un choix informé. Cette exception ne s'applique
 jamais silencieusement aux règles de `05-ai-agent-safety.md` ou
 `10-security-checklist.md` : même en cas de dérogation assumée, l'agent
@@ -51,14 +51,14 @@ Une fois la stack choisie pour un projet donné, priorité systématique aux
 fonctionnalités déjà fournies par le framework/l'écosystème (authentification,
 validation, ORM et migrations, protection CSRF/XSS) plutôt qu'un équivalent
 fait main. Ce n'est pas une préférence de style : l'OWASP le formule comme
-principe de conception sécurisée — la plupart des composants d'une
+principe de conception sécurisée - la plupart des composants d'une
 application ne sont pas uniques, et refaire à la main ce qu'un framework
 mature a déjà résolu (et corrigé, et audité pendant des années) est une
-source récurrente de failles de conception (catégorie A06:2025 — Insecure
+source récurrente de failles de conception (catégorie A06:2025 - Insecure
 Design).
 
 - Éviter la formulation "utilise EXCLUSIVEMENT les fonctionnalités natives de
-  [Framework]" — trop rigide : ça bloquerait une librairie spécialisée
+  [Framework]" - trop rigide : ça bloquerait une librairie spécialisée
   légitime pour un besoin que le framework ne couvre pas (ex. traitement de
   PDF dans un projet FastAPI qui n'a pas d'outil PDF natif).
 - Formulation préférée à donner à l'agent : *"Priorité systématique aux
@@ -75,7 +75,7 @@ Design).
      que pour l'outillage.
   2. Argument spécifique à l'IA générative : plus une techno est répandue,
      plus elle est représentée dans les données d'entraînement des modèles
-     — donc moins l'agent hallucine de code ou de dépendances dessus. La
+     - donc moins l'agent hallucine de code ou de dépendances dessus. La
      familiarité profonde avec UNE stack (y compris ses pièges connus)
      protège plus que le choix "optimal" à chaque fois.
 
@@ -104,10 +104,10 @@ Design).
   optimisation, un edge case contre-intuitif, une contrainte métier invisible
   dans le code.
 
-## 5bis. Clarté et maintenabilité — exigence explicite, pas une conséquence implicite des autres règles
+## 5bis. Clarté et maintenabilité - exigence explicite, pas une conséquence implicite des autres règles
 
 Le code produit doit rester lisible et maintenable par un développeur
-humain qui le découvre, pas seulement fonctionnel pour la machine — cette
+humain qui le découvre, pas seulement fonctionnel pour la machine - cette
 exigence est distincte du SRP/DRY/KISS de la section 1 (qui portent sur
 la structure) et de la politique de commentaires ci-dessus (qui porte sur
 l'explication) :
@@ -116,9 +116,9 @@ l'explication) :
   quand un nom précis coûte le même effort.
 - Une fonction ne mélange pas plusieurs niveaux d'abstraction (ex. une
   boucle de bas niveau et un appel métier de haut niveau dans le même
-  bloc) — si ça arrive, extraire.
+  bloc) - si ça arrive, extraire.
 - Le code qui semble malin ou compact au détriment de la lisibilité est
-  réécrit plus simplement, même si la version compacte "marche" — un
+  réécrit plus simplement, même si la version compacte "marche" - un
   gain de concision qui coûte de la compréhension n'est pas un progrès.
 
 ## 6. Opérations asynchrones / bloquantes
@@ -127,7 +127,7 @@ l'explication) :
   E/S synchrone ou un calcul CPU lourd, quel que soit le langage. Délègue à
   un worker, une queue, ou un mécanisme de threadpool natif à la stack.
 
-## 7. Sécurité — fondations génériques
+## 7. Sécurité - fondations génériques
 
 - **Ne jamais faire confiance à une donnée entrante** (body, query params,
   path params, headers) sans validation par un schéma strict (Pydantic, Zod,
@@ -143,35 +143,35 @@ l'explication) :
 ## 8. Base de données & migrations
 
 - Tout changement de schéma passe par un fichier de migration versionné et
-  commité — jamais une modification manuelle directe sur la base de
+  commité - jamais une modification manuelle directe sur la base de
   production, même "juste une fois".
 - Une migration est réversible (ou son irréversibilité est documentée et
   assumée) avant d'être appliquée en production.
 
-## 9. Intégration continue — portes obligatoires avant merge
+## 9. Intégration continue - portes obligatoires avant merge
 
 - Les tests automatisés passent.
 - Le scan de secrets (voir `10-security-checklist.md`) passe.
 - L'audit de dépendances ne signale pas de vulnérabilité critique non
   traitée.
-- Aucune de ces trois portes n'est contournable par un "merge quand même" —
+- Aucune de ces trois portes n'est contournable par un "merge quand même" -
   si l'agent le propose, c'est un signal à questionner, pas à accepter.
 - **Ces trois portes sont automatisées via GitHub Actions dès que le
   projet a un dépôt distant** (workflow qui tourne les tests + le scan de
-  secrets à chaque push/pull request) — une vérification qui dépend de
+  secrets à chaque push/pull request) - une vérification qui dépend de
   la mémoire de l'agent pour être relancée manuellement à chaque fois
   finit par être oubliée ; une vérification qui tourne automatiquement à
   chaque push ne l'est jamais.
 
 ## 10. Observabilité
 
-- Logs structurés (pas des `print`/`console.log` bruts en production) —
+- Logs structurés (pas des `print`/`console.log` bruts en production) -
   format exploitable par un outil de recherche/alerte.
 - Les erreurs applicatives non gérées remontent vers un système de suivi
   d'erreurs centralisé plutôt que de disparaître dans un log local. Stack
   par défaut recommandée : Sentry (erreurs), Better Stack (disponibilité),
   PostHog (analytics produit + session replay). Les trois ont un plan
-  gratuit suffisant pour un projet en démarrage — vérifie les limites
+  gratuit suffisant pour un projet en démarrage - vérifie les limites
   exactes sur leurs sites au moment de l'intégration, elles évoluent.
 
 ## 11. Complétude du code généré
@@ -183,7 +183,7 @@ l'explication) :
   partielle.
 - **Diff minimal et propre** : une modification ne touche que les lignes
   nécessaires à la tâche demandée. Refactoriser du code non lié sans
-  demande explicite n'est pas autorisé — même si l'agent estime que ça
+  demande explicite n'est pas autorisé - même si l'agent estime que ça
   l'améliore (voir aussi la règle sur la réécriture globale : jamais de
   retouche large sans qu'elle soit explicitement demandée et scopée).
 
@@ -198,7 +198,7 @@ inattendu.
 ## 13. État, cache et performance
 
 - **Hydratation** (frameworks SSR type Next.js) : le rendu serveur et le
-  rendu client doivent produire un résultat identique — un mismatch
+  rendu client doivent produire un résultat identique - un mismatch
   d'hydratation est un bug à corriger, pas un avertissement à ignorer.
 - **Invalidation de cache** : revalidation explicite et précise plutôt
   qu'un cache-busting généralisé qui annule le bénéfice du cache.
@@ -210,7 +210,7 @@ inattendu.
 ## 14. Discipline de session longue
 
 Une session de chat qui s'allonge beaucoup (de nombreux fichiers modifiés,
-beaucoup d'allers-retours) dégrade la qualité des réponses de l'agent —
+beaucoup d'allers-retours) dégrade la qualité des réponses de l'agent -
 c'est un phénomène réel, pas une légende. En revanche, ne compte pas sur
 l'agent pour se surveiller lui-même et s'auto-interrompre à un seuil
 précis de tours de conversation : un LLM n'a pas de compteur fiable de ce
@@ -220,15 +220,15 @@ réellement, à appliquer toi-même : commit dès qu'un morceau de travail
 cohérent est validé, et ouvre une session fraîche pour la tâche suivante
 plutôt que de laisser une seule conversation s'étirer indéfiniment.
 
-## 15. PROJECT_STATUS.md — mémoire de projet portable entre sessions et outils
+## 15. PROJECT_STATUS.md - mémoire de projet portable entre sessions et outils
 
 Chaque projet maintient un unique fichier `PROJECT_STATUS.md` à sa
-racine — la mémoire de travail que n'importe quelle session future (Claude
+racine - la mémoire de travail que n'importe quelle session future (Claude
 Code, Gemini dans Antigravity, ou l'utilisateur lui-même) doit lire en
 premier avant d'agir, pour ne pas redemander un contexte déjà établi.
 
 - **Ce n'est pas un journal chronologique.** Il ne s'agit pas d'empiler
-  des entrées datées au fil du temps — un tel fichier grossit sans limite
+  des entrées datées au fil du temps - un tel fichier grossit sans limite
   et devient trop coûteux à relire, exactement le problème identifié pour
   `CLAUDE.md` ("lu à chaque message, s'il est trop gros c'est la
   faillite"). `PROJECT_STATUS.md` est une **photo de l'état actuel** : il
@@ -238,7 +238,7 @@ premier avant d'agir, pour ne pas redemander un contexte déjà établi.
   # PROJECT_STATUS.md
 
   ## Stack et décisions clés
-  (langage, framework, base de données, hébergement — et le "pourquoi"
+  (langage, framework, base de données, hébergement - et le "pourquoi"
   uniquement si un choix a été debattu et pourrait resurgir)
 
   ## État actuel
@@ -253,16 +253,16 @@ premier avant d'agir, pour ne pas redemander un contexte déjà établi.
   identifie comme bloque)
 
   ## Dernière session
-  (2-3 lignes maximum — pas un compte-rendu detaille, l'historique
+  (2-3 lignes maximum - pas un compte-rendu detaille, l'historique
   detaille existe deja dans `git log` et les rapports de phase produits
   par ailleurs, ne le duplique pas ici)
   ```
 - **L'historique détaillé existe déjà ailleurs** : `git log` et les
   rapports d'audit/de phase déjà produits pour ce projet sont la source
-  de vérité pour "qu'est-ce qui s'est passé et quand" — `PROJECT_STATUS.md`
+  de vérité pour "qu'est-ce qui s'est passé et quand" - `PROJECT_STATUS.md`
   ne duplique jamais ce contenu, il pointe dessus si nécessaire.
 - Si un fichier de suivi de projet existe déjà sous un autre nom
   (`MEMORY.md`, `PROJECT_STATE.md`, etc.), consolide son contenu réel dans
-  `PROJECT_STATUS.md` selon ce format — ne perds aucune information
+  `PROJECT_STATUS.md` selon ce format - ne perds aucune information
   substantielle dans la consolidation, et signale dans le rapport ce qui a
   été fusionné plutôt que de supprimer l'ancien fichier en silence.

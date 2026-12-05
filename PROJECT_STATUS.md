@@ -20,7 +20,7 @@ seule).
 
 **Décision d'architecture V2 notable** : abandon des approches par
 amplitude/seuil statique pour la détection d'outro (mesurées comme
-structurellement peu fiables sur corpus réel — voir gotchas), remplacées par
+structurellement peu fiables sur corpus réel - voir gotchas), remplacées par
 un modèle à deux régimes évalués en parallèle sur une seule passe FFmpeg
 (rafale rythmique pour l'animation, défilement sombre soutenu pour le
 live-action), avec fenêtre d'analyse adaptée à la durée du média.
@@ -43,7 +43,7 @@ rate limiting `slowapi` sur les endpoints sensibles.
   ramenée à 0.000s sur le corpus de test après plusieurs itérations de
   calibration.
 - Outro Régime B (défilement sombre soutenu, live-action) : implémenté et
-  prouvé par tests synthétiques uniquement — **jamais validé sur contenu
+  prouvé par tests synthétiques uniquement - **jamais validé sur contenu
   réel**.
 - 3 CVE bloquantes d'un audit externe corrigées le 2026-08-16 (LFI sur
   `file://` restreint à `development`, téléchargement HLS distant câblé,
@@ -56,14 +56,14 @@ rate limiting `slowapi` sur les endpoints sensibles.
 - Il existe des modifications locales non commitées sur
   `frontend/src/components/DemoWidget.tsx` et sur ce `MEMORY.md` d'origine
   au moment de cette consolidation, ainsi que des fichiers non suivis
-  (`scripts/`, `tests/`) — à vérifier avant de considérer l'état ci-dessus
+  (`scripts/`, `tests/`) - à vérifier avant de considérer l'état ci-dessus
   comme figé (voir `git status`).
 
 ## Bloquant / en attente d'une décision utilisateur
 
 1. **Campagne de crash test live-action réelle non exécutée.** Le protocole
    est prêt (`smartstream_core/QA_CRASH_TEST.md`) mais le corpus de 6
-   vidéos (`LA-01` à `LA-06`) reste à constituer — condition pour valider
+   vidéos (`LA-01` à `LA-06`) reste à constituer - condition pour valider
    le Régime B en conditions réelles.
 2. **Score de confiance cosmétique** : `detect_outro_and_post_credits`
    renvoie `92.5` ou `75.0` selon un simple test d'égalité, sans lien avec
@@ -76,7 +76,7 @@ rate limiting `slowapi` sur les endpoints sensibles.
 5. **Faux positif potentiel post-générique** : `detect_post_credits_bimodal`
    se déclenche sur toute remontée conjointe luminance + RMS, y compris les
    logos de production et bumpers de fin.
-6. **`except Exception` générique dans `detect_intro`** — avale toute
+6. **`except Exception` générique dans `detect_intro`** - avale toute
    défaillance d'empreinte en la déguisant en Cold Start, contraire à la
    règle de gestion granulaire des erreurs (`00-code-quality-core.md` §4).
 

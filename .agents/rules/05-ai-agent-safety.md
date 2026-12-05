@@ -16,7 +16,7 @@ Georgetown CSET, GitGuardian, Stanford, CSA) :
 - Les commits assistés par agent IA exposent des secrets plus de 2x plus
   souvent que les commits 100% humains (GitGuardian).
 - 19,7% des noms de paquets suggérés par des LLM sur un corpus de code
-  généré n'existent tout simplement pas ("slopsquatting" — voir plus bas).
+  généré n'existent tout simplement pas ("slopsquatting" - voir plus bas).
 - La sécurité du code généré se dégrade avec les itérations : après ~5
   cycles de raffinement vibe-coding sur la même fonctionnalité, le risque de
   faille grimpe significativement (Iterasec, 2026).
@@ -39,7 +39,7 @@ si les tests passent et que ça "marche" :
 Relis ces diffs ligne par ligne. Un agent qui "semble avoir bien fait" sur
 ces zones est exactement le scénario que les études ci-dessus documentent.
 
-## 2. Slopsquatting — dépendances halluciné­es
+## 2. Slopsquatting - dépendances halluciné­es
 
 Un agent peut suggérer d'installer un paquet qui n'existe pas (nom
 plausible, jamais publié). Un attaquant surveille ces hallucinations et
@@ -52,14 +52,14 @@ publie le paquet en premier avec une charge malveillante dedans.
   jours avec 12 téléchargements est un signal d'alerte, pas une preuve
   de légitimité.
 - Committe systématiquement le fichier de lock (`package-lock.json`,
-  `pnpm-lock.yaml`, `poetry.lock`) — il fige les versions réellement
+  `pnpm-lock.yaml`, `poetry.lock`) - il fige les versions réellement
   résolues et empêche une substitution silencieuse plus tard.
 - N'accepte jamais qu'un agent exécute un script `postinstall` sans
   regarder ce qu'il fait, surtout juste après l'ajout d'une dépendance.
 
 ## 3. Ne jamais donner de secrets à un prompt
 
-Un prompt n'est pas un canal confidentiel garanti — il peut être loggé, mis
+Un prompt n'est pas un canal confidentiel garanti - il peut être loggé, mis
 en cache, ou (indirectement) exposé via une fuite de l'outil lui-même. Ne
 colle jamais de vraie clé API, mot de passe, ou détail d'architecture
 sensible dans un message à l'agent. Utilise des valeurs factices
@@ -83,7 +83,7 @@ plugin/skill que tu viens d'installer).
 - C'est aussi valable pour les skills/plugins tiers que tu installes
   (ponytail, superpowers, impeccable...) : ce sont des fichiers d'instructions
   qui s'exécutent avec ton autorité. Avant d'en installer un nouveau, vérifie
-  rapidement son dossier `hooks/` — c'est la vraie surface d'attaque.
+  rapidement son dossier `hooks/` - c'est la vraie surface d'attaque.
 
 ## 5. Niveaux d'autonomie de l'agent
 
@@ -103,7 +103,7 @@ sécurité contre une faute de l'agent ou une injection de prompt.
 
 ## 6. Test obligatoire des politiques RLS (Supabase/Postgres)
 
-C'est le point de faille le plus documenté du vibe coding en 2025-2026 —
+C'est le point de faille le plus documenté du vibe coding en 2025-2026 -
 directement pertinent si tu utilises Supabase (cf. CVE-2025-48757 : plus de
 170 applications Lovable exposées publiquement par des policies RLS mal
 générées ; incident Moltbook : 1,5M tokens et 35 000+ emails exposés pour la
@@ -122,15 +122,15 @@ CREATE POLICY "..." ON table FOR SELECT USING (auth.uid() = user_id);
 Avant toute mise en production, sans exception :
 - [ ] RLS activée sur **toutes** les tables, y compris les tables
       secondaires qu'on oublie (notifications, logs, paramètres, brouillons)
-      — une seule table oubliée suffit à exposer toute l'app.
+      - une seule table oubliée suffit à exposer toute l'app.
 - [ ] Test manuel : interroge chaque table avec uniquement la clé publique
       `anon`, sans authentification. Résultat attendu : 0 ligne (sauf tables
       volontairement publiques). Si tu obtiens des données, la policy est
       cassée.
 - [ ] La clé `service_role` (qui contourne RLS) n'apparaît **jamais** dans
-      du code ou un bundle qui atteint le navigateur — uniquement côté
+      du code ou un bundle qui atteint le navigateur - uniquement côté
       serveur, dans des variables d'environnement.
-- [ ] Idem pour les policies de buckets de stockage (Supabase Storage) —
+- [ ] Idem pour les policies de buckets de stockage (Supabase Storage) -
       même risque, souvent oublié séparément des tables.
 
 ## 7. Cadence de re-revue
@@ -138,7 +138,7 @@ Avant toute mise en production, sans exception :
 Après plusieurs itérations de raffinement vibe-coding sur une même
 fonctionnalité (demandes successives de type "ajoute X", "corrige Y",
 "améliore Z"), relance une revue de sécurité complète de cette
-fonctionnalité avant de la considérer terminée — pas seulement un test
+fonctionnalité avant de la considérer terminée - pas seulement un test
 fonctionnel. Le raffinement itératif dégrade la sécurité du code plus vite
 qu'il ne semble.
 
@@ -146,7 +146,7 @@ qu'il ne semble.
 
 Ne jamais livrer un bloc de code touchant à un flux financier, à
 l'authentification, ou à un webhook sans le soumettre à une session
-distincte de contre-audit adversarial — dans une nouvelle conversation,
+distincte de contre-audit adversarial - dans une nouvelle conversation,
 pas dans le fil qui a produit le code (un modèle qui vient d'écrire le
 code a un biais de confirmation sur son propre travail).
 
@@ -175,7 +175,7 @@ Analyse ce travail sans complaisance, structuré selon ces 4 axes :
    production, sans sur-complexifier la base de code.
 ```
 
-Ce contre-audit ne remplace pas la revue humaine de la section 1 — c'est
+Ce contre-audit ne remplace pas la revue humaine de la section 1 - c'est
 une couche supplémentaire, pas un substitut. Un modèle qui approuve son
 propre code dans le même fil de discussion n'apporte pas la même valeur
 qu'un second regard dans un contexte neuf.
