@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   checkTaskStatus,
-  generateApiKey,
+  createAccount,
+  getProfileOrNull,
   submitVideoForAnalysis,
   type TaskStatusResponse,
 } from "../lib/api";
-import { readStoredApiKey, storeApiKey } from "../lib/apiKey";
 import { handleApiError } from "../lib/errorHandler";
 import { useIsHydrated } from "../lib/useIsHydrated";
 
@@ -70,18 +70,13 @@ export default function DemoWidget() {
   }, []);
 
   /**
-   * Reuse the stored key when present. Registration is rate-limited server-side,
-   * so minting a fresh key on every run would lock the demo out after 3 attempts.
+   * Reuse the session when present. Registration is rate-limited server-side,
+   * so creating an account on every run would lock the demo out after 3 attempts.
    */
-  const resolveApiKey = async (): Promise<string> => {
-    const existing = readStoredApiKey();
-    if (existing) {
-      return existing;
+  const ensureSession = async (): Promise<void> => {
+    if (!(await getProfileOrNull())) {
+      await createAccount();
     }
-
-    const issued = await generateApiKey();
-    storeApiKey(issued);
-    return issued;
   };
 
   /**
@@ -89,7 +84,7 @@ export default function DemoWidget() {
    * a poll slower than the interval would otherwise stack overlapping requests
    * and consume the attempt budget with queries that never landed.
    */
-  const runPolling = async (taskId: string, apiKey: string, signal: AbortSignal): Promise<void> => {
+  const runPolling = async (taskId: string, signal: AbortSignal): Promise<void> => {
     let consecutiveFailures = 0;
 
     for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
@@ -99,12 +94,17 @@ export default function DemoWidget() {
       }
 
       try {
-        const poll = await checkTaskStatus(taskId, apiKey, signal);
+        const poll = await checkTaskStatus(taskId, signal);
         consecutiveFailures = 0;
         setResponseData(poll);
 
         if (poll.status === "completed") {
           setStatus("success");
+          return;
+        }
+        if (poll.status === "failed") {
+          setStatus("error");
+          toast.error(poll.error);
           return;
         }
       } catch (error) {
@@ -146,14 +146,9 @@ export default function DemoWidget() {
     setResponseData(null);
 
     try {
-      const apiKey = await resolveApiKey();
+      await ensureSession();
       const previous = isComparisonMode ? previousVideoUrl.trim() : undefined;
-      const submission = await submitVideoForAnalysis(
-        videoUrl.trim(),
-        apiKey,
-        previous,
-        session.signal,
-      );
+      const submission = await submitVideoForAnalysis(videoUrl.trim(), previous, session.signal);
 
       if (!submission.task_id) {
         setStatus("error");
@@ -161,7 +156,7 @@ export default function DemoWidget() {
         return;
       }
 
-      await runPolling(submission.task_id, apiKey, session.signal);
+      await runPolling(submission.task_id, session.signal);
     } catch (error) {
       if (session.signal.aborted) {
         return;
@@ -172,10 +167,8 @@ export default function DemoWidget() {
   };
 
   const loadSampleVideo = () => {
-    setVideoUrl("https://test-video.smartstream.api/sample.mp4");
-    if (isComparisonMode) {
-      setPreviousVideoUrl("https://test-video.smartstream.api/sample_prev.mp4");
-    }
+    // Public HLS test stream (Big Buck Bunny) served by Mux for player testing.
+    setVideoUrl("https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8");
   };
 
   if (!isHydrated) {
@@ -211,7 +204,7 @@ export default function DemoWidget() {
             inputMode="url"
             value={videoUrl}
             onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="Épisode courant (https://example.com/movie.mp4)"
+            placeholder="Épisode courant (https://cdn.example.com/ep2/master.m3u8)"
             className="w-full bg-neutral-950 border border-neutral-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:border-blue-500 transition-colors"
           />
 
@@ -246,7 +239,7 @@ export default function DemoWidget() {
           onClick={loadSampleVideo}
           className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
         >
-          Essayer avec des vidéos d&apos;exemple
+          Essayer avec un flux HLS d&apos;exemple
         </button>
       </div>
 

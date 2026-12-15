@@ -1,67 +1,39 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmartStream SDK Demo</title>
-    <style>
-        body {
-            background-color: #121212;
-            color: #ffffff;
-            font-family: sans-serif;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            padding-top: 50px;
-        }
-        .video-container {
-            width: 800px;
-            max-width: 100%;
-            background-color: #000;
-            border: 1px solid #333;
-            border-radius: 8px;
-            overflow: hidden;
-        }
-        video {
-            width: 100%;
-            display: block;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartStream SDK Demo</title>
+  <style>
+    body { background: #121212; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding-top: 50px; }
+    .video-container { width: 800px; max-width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+    video { width: 100%; display: block; }
+  </style>
 </head>
 <body>
+  <h1>SmartStream Player</h1>
+  <p>Marqueurs de démonstration : intro 5→15 s, générique à partir de 30 s.</p>
+  <div class="video-container">
+    <video id="player" controls muted
+      src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"></video>
+  </div>
 
-    <h1>SmartStream B2B Player</h1>
-    <p>Integration Demo</p>
-
-    <div class="video-container">
-        <video id="player" controls>
-            <source src="https://test-video.smartstream.api/sample.mp4" type="video/mp4">
-            Your browser does not support the video tag.
-        </video>
-    </div>
-
-    <script src="./smartstream-player.js"></script>
-    <script>
-        // Mock data to simulate API response since the video URL is a dummy
-        const mockSkipData = {
-            playback_features: {
-                skip_markers: {
-                    intro: { start: 5, end: 15, confidence_score: 95.0 }
-                }
-            }
-        };
-
-        const sdk = new SmartStreamSDK(
-            "sk_test_demo_key", 
-            "player", 
-            "vid_123", 
-            "http://localhost:8000/api/v1/results/mock_task_id"
-        );
-
-        // In a real scenario, we would do:
-        // sdk.init().then(data => sdk.attachTimeUpdate(data));
-        // For the demo without a backend CORS setup, we directly attach mock data
-        sdk.attachTimeUpdate(mockSkipData);
-    </script>
+  <script src="./smartstream-player.js"></script>
+  <script>
+    // In production this JSON comes from YOUR backend: GET /api/v1/videos/{id}/markers with X-API-Key.
+    const markers = {
+      video_id: "demo",
+      duration_seconds: 596.5,
+      timestamps: {
+        skip_intro: { available: true, start: 5, end: 15, label: "Passer l'intro" },
+        skip_credits: { available: true, start: 30, end: 596.5, label: "Passer le générique" },
+        post_credits_scene: { available: false, start: 0, end: 0, label: "Scène additionnelle" },
+      },
+      next_episode_trigger: 35,
+    };
+    new SmartStreamPlayer(document.getElementById("player"), markers, {
+      onNextEpisode: () => console.log("next episode"),
+    });
+  </script>
 </body>
 </html>
