@@ -67,9 +67,23 @@ def extract_phash_sequence(video_url: str, start_time: float, duration: float) -
 
     # DevSecOps: Strict shell=False list passing
     cmd = [
-        "ffmpeg", "-y", "-ss", str(start_time), "-t", str(duration), "-i", video_url,
-        "-vf", "fps=1,scale=320:180", "-f", "image2pipe",
-        "-pix_fmt", "rgb24", "-vcodec", "rawvideo", "-",
+        "ffmpeg",
+        "-y",
+        "-ss",
+        str(start_time),
+        "-t",
+        str(duration),
+        "-i",
+        video_url,
+        "-vf",
+        "fps=1,scale=320:180",
+        "-f",
+        "image2pipe",
+        "-pix_fmt",
+        "rgb24",
+        "-vcodec",
+        "rawvideo",
+        "-",
     ]
     frame_size = 320 * 180 * 3
     hashes: list[imagehash.ImageHash] = []
@@ -77,7 +91,6 @@ def extract_phash_sequence(video_url: str, start_time: float, duration: float) -
 
     try:
         proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        assert proc.stdout is not None
         while True:
             raw_frame = proc.stdout.read(frame_size)
             if len(raw_frame) != frame_size:
@@ -101,9 +114,23 @@ def _stream_window_features(video_url: str, start_window: float, duration: float
     regardless of the analysed window length.
     """
     cmd = [
-        "ffmpeg", "-y", "-ss", str(start_window), "-t", str(duration), "-i", video_url,
-        "-vf", f"fps={CUT_FPS:g},scale={CUT_WIDTH}:{CUT_HEIGHT}",
-        "-f", "image2pipe", "-pix_fmt", "rgb24", "-vcodec", "rawvideo", "-",
+        "ffmpeg",
+        "-y",
+        "-ss",
+        str(start_window),
+        "-t",
+        str(duration),
+        "-i",
+        video_url,
+        "-vf",
+        f"fps={CUT_FPS:g},scale={CUT_WIDTH}:{CUT_HEIGHT}",
+        "-f",
+        "image2pipe",
+        "-pix_fmt",
+        "rgb24",
+        "-vcodec",
+        "rawvideo",
+        "-",
     ]
     frame_size = CUT_WIDTH * CUT_HEIGHT * 3
     scores: list[float] = []
@@ -113,7 +140,6 @@ def _stream_window_features(video_url: str, start_window: float, duration: float
 
     try:
         proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        assert proc.stdout is not None
         while True:
             raw_frame = proc.stdout.read(frame_size)
             if len(raw_frame) != frame_size:
@@ -206,12 +232,10 @@ def _detect_scroll_onset(features: WindowFeatures, start_window: float) -> float
     # diffs[i] describes the transition into frame i+1, so both signals are
     # evaluated on the arriving frame rather than the one being left behind.
     qualifies = np.zeros(lumas.size, dtype=bool)
-    qualifies[1:] = (lumas[1:] <= SCROLL_MAX_LUMINANCE) & (
-        diffs <= SCROLL_MAX_DIFF_FRACTION * CUT_FRAME_PIXELS
-    )
+    qualifies[1:] = (lumas[1:] <= SCROLL_MAX_LUMINANCE) & (diffs <= SCROLL_MAX_DIFF_FRACTION * CUT_FRAME_PIXELS)
 
     edges = np.diff(np.concatenate(([False], qualifies, [False])).astype(np.int8))
-    for onset, end in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
+    for onset, end in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1), strict=True):
         if end - onset < hold_frames or not _has_luminance_drop(lumas, int(onset)):
             continue
         return start_window + float(onset) / CUT_FPS
@@ -248,8 +272,21 @@ def find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) 
 def _stream_luminance_series(video_url: str, start_time: float, duration: float) -> list[float]:
     """Stream 1 FPS thumbnails and return their mean luminance."""
     cmd = [
-        "ffmpeg", "-y", "-ss", str(start_time), "-t", str(duration), "-i", video_url,
-        "-vf", "fps=1,scale=32:32,format=gray", "-f", "image2pipe", "-vcodec", "rawvideo", "-",
+        "ffmpeg",
+        "-y",
+        "-ss",
+        str(start_time),
+        "-t",
+        str(duration),
+        "-i",
+        video_url,
+        "-vf",
+        "fps=1,scale=32:32,format=gray",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "rawvideo",
+        "-",
     ]
     frame_size = 32 * 32
     values: list[float] = []
@@ -257,7 +294,6 @@ def _stream_luminance_series(video_url: str, start_time: float, duration: float)
 
     try:
         proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        assert proc.stdout is not None
         while True:
             raw_frame = proc.stdout.read(frame_size)
             if len(raw_frame) != frame_size:
@@ -277,15 +313,30 @@ def _stream_luminance_series(video_url: str, start_time: float, duration: float)
 def _probe_audio_rms_series(video_url: str, start_time: float, duration: float) -> list[float]:
     """Return the per-window audio RMS levels reported by the FFmpeg astats filter."""
     cmd = [
-        "ffmpeg", "-y", "-ss", str(start_time), "-t", str(duration), "-i", video_url,
-        "-af", "astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level",
-        "-f", "null", "-",
+        "ffmpeg",
+        "-y",
+        "-ss",
+        str(start_time),
+        "-t",
+        str(duration),
+        "-i",
+        video_url,
+        "-af",
+        "astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level",
+        "-f",
+        "null",
+        "-",
     ]
 
     try:
         res = subprocess.run(
-            cmd, shell=False, check=False, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, text=True, timeout=duration + 15.0,
+            cmd,
+            shell=False,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=duration + 15.0,
         )
     except (subprocess.SubprocessError, OSError):
         return []
@@ -330,13 +381,23 @@ def detect_post_credits_bimodal(video_url: str, start_time: float, duration: flo
 def get_video_duration(video_url: str) -> float:
     """Safely extract video duration using ffprobe."""
     cmd = [
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", video_url,
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        video_url,
     ]
     try:
         res = subprocess.run(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, check=True, timeout=15.0,
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            check=True,
+            timeout=15.0,
         )
         return float(res.stdout.strip())
     except (subprocess.SubprocessError, OSError, ValueError):

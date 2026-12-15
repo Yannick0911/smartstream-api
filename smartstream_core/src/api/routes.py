@@ -1,106 +1,155 @@
-"""API Routes - Analysis ingestion and task query endpoints."""
+"""Public API: client onboarding, job submission and result retrieval."""
 
+import asyncio
 import secrets
 
 from arq.jobs import Job, JobStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.dependencies import get_current_client
+from src.core.config import settings
 from src.core.database import get_async_session
-from src.core.limiter import limiter
-from src.core.security import validate_url_security
-from src.models.db_models import Client
-from src.models.schemas import (
-    CheckoutRequest,
-    ClientCreateResponse,
-    SubmitTaskRequest,
-    WebhookUpdateRequest,
-)
+from src.core.limiter import api_key_or_ip, limiter
+from src.core.queue import deserialize
+from src.core.security import hash_api_key, validate_url_security
+from src.models.db_models import AnalysisResult, AuditLog, Client
+from src.models.schemas import ClientCreateResponse, ClientProfile, SubmitTaskRequest, WebhookUpdateRequest
 
 router = APIRouter(prefix="/api/v1", tags=["Analysis"])
 
+PLAN_QUOTA_HOURS: dict[str, float | None] = {"free": settings.free_quota_hours, "individual": 100.0, "growth": 500.0}
+
+
+def _quota(client: Client) -> float | None:
+    return PLAN_QUOTA_HOURS.get(client.plan)
+
+
+async def _require_safe(url: str | None, field: str) -> None:
+    # DNS resolution blocks, so it runs off the event loop.
+    if url and not await asyncio.to_thread(validate_url_security, url):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid or untrusted {field} (SSRF protection).")
+
+
+def _result_body(row: AnalysisResult) -> dict:
+    body = {"task_id": row.task_id, "video_id": row.video_id, "status": row.status}
+    if row.status == "completed":
+        body["result"] = row.payload
+    else:
+        body["error"] = row.error
+    return body
+
 
 @router.post("/analyze", status_code=status.HTTP_202_ACCEPTED)
+@limiter.limit(settings.analyze_rate_limit, key_func=api_key_or_ip)
 async def submit_analysis_task(
-    payload: SubmitTaskRequest,
     request: Request,
+    payload: SubmitTaskRequest,
     client: Client = Depends(get_current_client),
-) -> JSONResponse:
-    """Submit a video analysis job to the async worker queue."""
-    if not validate_url_security(payload.video_url):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or untrusted video URL (SSRF violation).",
-        )
+    session: AsyncSession = Depends(get_async_session),
+) -> dict:
+    """Queue a video analysis job; the result is delivered by webhook and kept for polling."""
+    quota = _quota(client)
+    if quota is not None and client.hours_used >= quota:
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, "Analysis quota exhausted for the current plan.")
 
-    if payload.webhook_url and not validate_url_security(payload.webhook_url):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or untrusted webhook URL (SSRF violation).",
-        )
+    webhook_url = payload.webhook_url or client.webhook_url
+    await _require_safe(payload.video_url, "video_url")
+    await _require_safe(payload.previous_video_url, "previous_video_url")
+    await _require_safe(webhook_url, "webhook_url")
 
     redis_pool = getattr(request.app.state, "redis_pool", None)
-    if not redis_pool:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Task queue service is currently unavailable.",
-        )
+    if redis_pool is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Task queue service is currently unavailable.")
 
     job = await redis_pool.enqueue_job(
         "process_video_task",
         video_url=payload.video_url,
         video_id=payload.video_id,
-        webhook_url=payload.webhook_url,
         client_id=client.id,
+        webhook_url=webhook_url,
         previous_video_url=payload.previous_video_url,
     )
-
-    return JSONResponse(
-        status_code=status.HTTP_202_ACCEPTED,
-        content={"task_id": job.job_id, "status": "queued"},
-    )
+    origin = request.headers.get("origin") or request.headers.get("host") or "unknown"
+    session.add(AuditLog(client_id=client.id, video_url=payload.video_url, origin_domain=origin[:255]))
+    await session.commit()
+    return {"task_id": job.job_id, "status": "queued"}
 
 
 @router.get("/analyze/{task_id}")
 async def check_task_status(
-    task_id: str, 
+    task_id: str,
     request: Request,
     client: Client = Depends(get_current_client),
+    session: AsyncSession = Depends(get_async_session),
 ) -> dict:
-    """Query the status or result of a submitted video analysis job."""
+    """Return the durable result when done, otherwise the live queue state (owner only)."""
+    row = await session.scalar(
+        select(AnalysisResult).where(AnalysisResult.task_id == task_id, AnalysisResult.client_id == client.id)
+    )
+    if row is not None:
+        return _result_body(row)
+
     redis_pool = getattr(request.app.state, "redis_pool", None)
-    if not redis_pool:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Task queue service is currently unavailable.",
-        )
-
-    job = Job(job_id=task_id, redis=redis_pool)
+    if redis_pool is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Task queue service is currently unavailable.")
+    job = Job(task_id, redis_pool, _deserializer=deserialize)
+    info = await job.info()
+    # Unknown and foreign jobs are indistinguishable on purpose (no task-id enumeration).
+    if info is None or info.kwargs.get("client_id") != client.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
     job_status = await job.status()
+    return {"task_id": task_id, "status": "queued" if job_status == JobStatus.queued else "in_progress"}
 
-    if job_status == JobStatus.complete:
-        job_result = await job.result()
-        return {"task_id": task_id, "status": "completed", "result": job_result}
 
-    return {"status": "in_progress"}
+@router.get("/videos/{video_id}/markers")
+async def get_video_markers(
+    video_id: str,
+    client: Client = Depends(get_current_client),
+    session: AsyncSession = Depends(get_async_session),
+) -> dict:
+    """Latest markers for a video: what a player backend fetches at playback time."""
+    row = await session.scalar(
+        select(AnalysisResult)
+        .where(
+            AnalysisResult.client_id == client.id,
+            AnalysisResult.video_id == video_id,
+            AnalysisResult.status == "completed",
+        )
+        .order_by(AnalysisResult.id.desc())
+        .limit(1)
+    )
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No markers for this video yet.")
+    return row.payload
 
 
 @router.post("/clients/register", status_code=status.HTTP_201_CREATED)
-@limiter.limit("3/hour")
-async def register_client(
-    request: Request,
-    session: AsyncSession = Depends(get_async_session),
-) -> ClientCreateResponse:
-    """Register a new client and generate an API key (rate-limited to prevent quota abuse)."""
-    api_key = f"sk_prod_{secrets.token_urlsafe(32)}"
-    new_client = Client(api_key=api_key)
-    session.add(new_client)
+@limiter.limit(settings.register_rate_limit)
+async def register_client(request: Request, session: AsyncSession = Depends(get_async_session)) -> ClientCreateResponse:
+    """Create an account. The API key and webhook secret are shown once and never again."""
+    api_key = f"ss_live_{secrets.token_urlsafe(32)}"
+    client = Client(
+        api_key_hash=hash_api_key(api_key),
+        key_prefix=api_key[:12],
+        webhook_secret=secrets.token_urlsafe(32),
+    )
+    session.add(client)
     await session.commit()
-    await session.refresh(new_client)
+    await session.refresh(client)
+    return ClientCreateResponse(api_key=api_key, webhook_secret=client.webhook_secret, client_id=client.id)
 
-    return ClientCreateResponse(api_key=new_client.api_key, client_id=new_client.id)
+
+@router.get("/clients/me")
+async def get_profile(client: Client = Depends(get_current_client)) -> ClientProfile:
+    return ClientProfile(
+        plan=client.plan,
+        hours_used=round(client.hours_used, 3),
+        quota_hours=_quota(client),
+        webhook_url=client.webhook_url,
+        key_prefix=client.key_prefix,
+    )
 
 
 @router.put("/clients/webhook")
@@ -109,25 +158,8 @@ async def update_webhook(
     client: Client = Depends(get_current_client),
     session: AsyncSession = Depends(get_async_session),
 ) -> dict:
-    """Update the authenticated client's webhook URL."""
-    if not validate_url_security(payload.webhook_url):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or untrusted webhook URL (SSRF violation).",
-        )
+    """Set the account-level webhook used when a job does not provide its own."""
+    await _require_safe(payload.webhook_url, "webhook_url")
     client.webhook_url = payload.webhook_url
-    session.add(client)
     await session.commit()
     return {"status": "success", "webhook_url": client.webhook_url}
-
-
-@router.post("/billing/checkout")
-async def create_checkout_session(
-    payload: CheckoutRequest,
-    client: Client = Depends(get_current_client),
-) -> dict:
-    """Mock an external checkout session generation (Stripe/Paystack)."""
-    mock_transaction_id = secrets.token_urlsafe(16)
-    return {
-        "checkout_url": f"https://checkout.paystack.com/{mock_transaction_id}"
-    }

@@ -31,26 +31,11 @@ def test_analysis_response_contract_serialization():
         "video_id": "vid_123456",
         "duration_seconds": 1440.0,
         "timestamps": {
-            "skip_intro": {
-                "available": True,
-                "start": 12.0,
-                "end": 85.5,
-                "label": "Passer l'intro"
-            },
-            "skip_credits": {
-                "available": True,
-                "start": 1320.0,
-                "end": 1380.0,
-                "label": "Passer le générique"
-            },
-            "post_credits_scene": {
-                "available": True,
-                "start": 1380.0,
-                "end": 1440.0,
-                "label": "Scène additionnelle"
-            }
+            "skip_intro": {"available": True, "start": 12.0, "end": 85.5, "label": "Passer l'intro"},
+            "skip_credits": {"available": True, "start": 1320.0, "end": 1380.0, "label": "Passer le générique"},
+            "post_credits_scene": {"available": True, "start": 1380.0, "end": 1440.0, "label": "Scène additionnelle"},
         },
-        "next_episode_trigger": 1325.0
+        "next_episode_trigger": 1325.0,
     }
 
     response = AnalysisResponse(**payload)

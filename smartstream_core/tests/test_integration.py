@@ -1,134 +1,72 @@
-"""Integration unit tests for API Key Authentication, Audit Logging, and Worker Orchestration."""
+"""Worker orchestration: persistence, billing, failure reporting, tenant-scoped overrides."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy import select
 
-from src.core.database import Base, get_async_session
-from src.main import app
-from src.models.db_models import Client, TimemarkOverride
+from src.models.db_models import AnalysisResult, Client, TimemarkOverride
+from src.services.hls_parser import MediaFetchError
 from src.workers.tasks import process_video_task
+from tests.conftest import make_client
+
+INTRO = {"start": 5.0, "end": 35.0, "confidence_score": 95.0}
+OUTRO = {"start": 1300.0, "end": 1440.0, "has_post_credits_scene": False}
 
 
-@pytest.fixture
-async def async_db_session():
-    """Fixture providing an async in-memory SQLite database session."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    async with session_factory() as session:
-        yield session
-
-    await engine.dispose()
-
-
-def test_api_key_auth_missing_header():
-    """Verify POST /api/v1/analyze rejects requests missing X-API-Key with 401."""
-    with TestClient(app) as client:
-        payload = {"video_id": "vid_auth_test", "video_url": "https://example.com/video.mp4"}
-        response = client.post("/api/v1/analyze", json=payload)
-
-        assert response.status_code == 401
-        assert "Missing X-API-Key header" in response.json()["detail"]
-
-
-@pytest.mark.asyncio
-async def test_api_key_auth_valid_client(async_db_session):
-    """Verify POST /api/v1/analyze accepts requests with valid active API Key."""
-    active_client = Client(api_key="sk_valid_live_key_999", is_active=True, plan="growth")
-    async_db_session.add(active_client)
-    await async_db_session.commit()
-
-    async def _override_get_db():
-        yield async_db_session
-
-    app.dependency_overrides[get_async_session] = _override_get_db
-
-    try:
-        with TestClient(app) as client:
-            app.state.redis_pool = AsyncMock()
-            app.state.redis_pool.enqueue_job.return_value = MagicMock(job_id="job_auth_success_100")
-
-            payload = {"video_id": "vid_auth_test", "video_url": "https://example.com/video.mp4"}
-            headers = {"X-API-Key": "sk_valid_live_key_999"}
-            response = client.post("/api/v1/analyze", json=payload, headers=headers)
-
-            assert response.status_code == 202
-            assert response.json()["task_id"] == "job_auth_success_100"
-    finally:
-        app.dependency_overrides.clear()
-
-
-@pytest.mark.asyncio
-async def test_worker_process_video_task_override(async_db_session):
-    """Verify process_video_task uses TimemarkOverride directly when present in DB."""
-    override = TimemarkOverride(
-        video_id="vid_override_999",
-        intro_start=10.0,
-        intro_end=75.0,
-        outro_start=1200.0,
-        outro_end=1260.0,
-    )
-    async_db_session.add(override)
-    await async_db_session.commit()
-
-    with patch("src.workers.tasks.async_session_maker") as mock_maker:
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = async_db_session
-        mock_maker.return_value = mock_ctx
-
-        res = await process_video_task(
-            ctx={},
-            video_url="https://example.com/video.mp4",
-            video_id="vid_override_999",
+async def test_success_persists_bills_duration_and_signs_webhook(session_maker):
+    client, _ = await make_client(session_maker)
+    with (
+        patch("src.workers.tasks._analyze", AsyncMock(return_value=(INTRO, OUTRO))),
+        patch("src.workers.tasks._dispatch_webhook", AsyncMock()) as webhook,
+    ):
+        body = await process_video_task(
+            {"job_id": "j1"},
+            video_url="https://cdn.example.com/a.m3u8",
+            video_id="ep_1",
+            client_id=client.id,
+            webhook_url="https://example.com/hook",
         )
 
-        assert res["video_id"] == "vid_override_999"
-        timestamps = res["timestamps"]
-        assert timestamps["skip_intro"]["start"] == 10.0
-        assert timestamps["skip_intro"]["end"] == 75.0
-        assert timestamps["skip_intro"]["available"] is True
+    assert body["status"] == "completed"
+    assert body["result"]["timestamps"]["skip_credits"]["start"] == 1300.0
+    assert body["result"]["next_episode_trigger"] == 1305.0
+    webhook.assert_awaited_once_with("https://example.com/hook", "whsec_test", body)
+    async with session_maker() as s:
+        assert (await s.scalars(select(AnalysisResult))).one().status == "completed"
+        assert (await s.get(Client, client.id)).hours_used == 1440.0 / 3600.0
 
 
-
-@pytest.mark.asyncio
-async def test_worker_process_video_task_cache(async_db_session):
-    """Verify process_video_task uses global cache when available."""
-    import json
-
-    from src.models.db_models import AudioFingerprint
-
-    cache_entry = AudioFingerprint(
-        series_name="vid_cache_123",
-        hash_data=json.dumps({
-            "intro": {"start": 5.0, "end": 20.0, "confidence_score": 100.0},
-            "outro": {"start": 100.0, "end": 120.0, "confidence_score": 100.0}
-        }),
-        trust_score=100,
-        is_verified=True
-    )
-    async_db_session.add(cache_entry)
-    await async_db_session.commit()
-
-    with patch("src.workers.tasks.async_session_maker") as mock_maker:
-        mock_ctx = AsyncMock()
-        mock_ctx.__aenter__.return_value = async_db_session
-        mock_maker.return_value = mock_ctx
-
-        res = await process_video_task(
-            ctx={},
-            video_url="https://example.com/video.mp4",
-            video_id="vid_cache_123",
+async def test_fetch_failure_is_reported_not_raised_and_not_billed(session_maker):
+    client, _ = await make_client(session_maker)
+    with patch("src.workers.tasks._analyze", AsyncMock(side_effect=MediaFetchError("Only HLS"))):
+        body = await process_video_task(
+            {"job_id": "j2"}, video_url="https://cdn.example.com/a.mp4", video_id="ep_1", client_id=client.id
         )
+    assert body == {"task_id": "j2", "video_id": "ep_1", "status": "failed", "result": None, "error": "Only HLS"}
+    async with session_maker() as s:
+        assert (await s.get(Client, client.id)).hours_used == 0.0
 
-        timestamps = res["timestamps"]
-        assert timestamps["skip_intro"]["start"] == 5.0
-        assert timestamps["skip_intro"]["end"] == 20.0
-        assert "next_episode_trigger" in res
-        assert res["next_episode_trigger"] == 105.0
 
+async def test_override_applies_only_to_its_own_client(session_maker):
+    owner, _ = await make_client(session_maker)
+    other, _ = await make_client(session_maker)
+    async with session_maker() as s:
+        s.add(
+            TimemarkOverride(
+                client_id=owner.id,
+                video_id="ep_1",
+                intro_start=10,
+                intro_end=70,
+                outro_start=1200,
+                outro_end=1260,
+            )
+        )
+        await s.commit()
+
+    body = await process_video_task({"job_id": "j3"}, video_url="https://x", video_id="ep_1", client_id=owner.id)
+    assert body["result"]["timestamps"]["skip_intro"]["end"] == 70
+
+    with patch("src.workers.tasks._analyze", AsyncMock(return_value=(INTRO, OUTRO))) as engines:
+        body = await process_video_task({"job_id": "j4"}, video_url="https://x", video_id="ep_1", client_id=other.id)
+    engines.assert_awaited_once()
+    assert body["result"]["timestamps"]["skip_intro"]["end"] == 35.0

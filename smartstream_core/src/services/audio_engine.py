@@ -4,7 +4,7 @@ Provides DevSecOps-compliant subprocess execution and strict local alignment
 for ultra-fast, robust intro skip marker detection.
 """
 
-import os
+import shutil
 import subprocess
 
 import numpy as np
@@ -19,6 +19,7 @@ MAX_BIT_ERRORS = 10
 # fpcalc emits one 32-bit frame every ~0.1238 seconds.
 FPCALC_HOP_SECONDS = 0.1238
 MIN_ALIGNMENT_CONFIDENCE = 60.0
+FPCALC = shutil.which("fpcalc") or "fpcalc"
 
 
 def generate_audio_fingerprint(video_url: str) -> list[int]:
@@ -27,8 +28,8 @@ def generate_audio_fingerprint(video_url: str) -> list[int]:
         return []
 
     # DevSecOps: Strict shell=False list passing to prevent Command Injection.
-    cmd = [os.path.expanduser("~/.local/bin/fpcalc"), "-raw", "-length", "180", video_url]
-    
+    cmd = [FPCALC, "-raw", "-length", "180", video_url]
+
     try:
         res = subprocess.run(
             cmd,
@@ -37,7 +38,7 @@ def generate_audio_fingerprint(video_url: str) -> list[int]:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
-            timeout=45.0  # DevSecOps: Zombie Process Prevention
+            timeout=45.0,  # DevSecOps: Zombie Process Prevention
         )
     except (subprocess.SubprocessError, OSError, subprocess.TimeoutExpired):
         return []
@@ -46,8 +47,8 @@ def generate_audio_fingerprint(video_url: str) -> list[int]:
     for line in res.stdout.splitlines():
         if line.startswith("FINGERPRINT="):
             csv = line.split("=", 1)[1]
-            return [int(x) for x in csv.split(",") if x.strip()]
-            
+            return [int(x) for x in csv.split(",") if x.strip().lstrip("-").isdigit()]
+
     return []
 
 
@@ -134,11 +135,7 @@ def detect_intro(current_episode_path: str, previous_episode_path: str | None = 
     if not previous_episode_path or not current_episode_path:
         return {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
 
-    try:
-        seq_curr = generate_audio_fingerprint(current_episode_path)
-        seq_prev = generate_audio_fingerprint(previous_episode_path)
-        
-        start, end, confidence = smith_waterman(seq_curr, seq_prev)
-        return {"start": start, "end": end, "confidence_score": confidence}
-    except Exception:
-        return {"start": 0.0, "end": 0.0, "confidence_score": 0.0}
+    seq_curr = generate_audio_fingerprint(current_episode_path)
+    seq_prev = generate_audio_fingerprint(previous_episode_path)
+    start, end, confidence = smith_waterman(seq_curr, seq_prev)
+    return {"start": start, "end": end, "confidence_score": float(confidence)}

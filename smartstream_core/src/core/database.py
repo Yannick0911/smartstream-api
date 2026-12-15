@@ -17,7 +17,6 @@ class Base(DeclarativeBase):
     """Base class for all SQLAlchemy database models."""
 
 
-
 engine: AsyncEngine = create_async_engine(settings.database_url, echo=False)
 
 async_session_maker: async_sessionmaker[AsyncSession] = async_sessionmaker(

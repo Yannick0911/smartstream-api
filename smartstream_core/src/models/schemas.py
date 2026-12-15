@@ -1,65 +1,60 @@
-"""Pydantic Schemas - Data Transfer Objects (DTO) & Contractual Specs.
-
-Defines input payload models and output AnalysisResponse matching the exact
-contractual JSON structure specified in the SmartStream API Netflix-like manifesto.
-"""
+"""Pydantic request and response contracts."""
 
 from pydantic import BaseModel, Field
+
+_URL = Field(min_length=1, max_length=2048)
 
 
 class SubmitTaskRequest(BaseModel):
     """Payload for submitting a new video analysis task."""
 
-    video_id: str = Field(..., description="Unique video asset identifier.")
-    video_url: str = Field(..., description="Publicly accessible HTTP/HTTPS video URL.")
-    webhook_url: str | None = Field(
-        default=None, description="Optional customer endpoint for asynchronous JSON result delivery."
-    )
+    video_id: str = Field(..., min_length=1, max_length=255, pattern=r"^[\w.:-]+$")
+    video_url: str = _URL
+    webhook_url: str | None = Field(default=None, max_length=2048, description="Overrides the account webhook.")
     previous_video_url: str | None = Field(
-        default=None, description="Optional previous episode URL for cold-start audio fingerprinting."
+        default=None, max_length=2048, description="Previous episode, enables audio intro alignment."
     )
 
 
 class ClientCreateResponse(BaseModel):
-    """Response returned upon successful client API key generation."""
+    """Secrets are returned exactly once, at creation."""
 
-    api_key: str = Field(..., description="The generated secret API key.")
-    client_id: int = Field(..., description="The unique ID of the client.")
+    api_key: str
+    webhook_secret: str
+    client_id: int
+
+
+class ClientProfile(BaseModel):
+    plan: str
+    hours_used: float
+    quota_hours: float | None
+    webhook_url: str | None
+    key_prefix: str
 
 
 class WebhookUpdateRequest(BaseModel):
-    """Payload to update the webhook URL for the current client."""
-
-    webhook_url: str = Field(..., description="The new webhook URL.")
-
-
-class CheckoutRequest(BaseModel):
-    """Payload to request a payment checkout session."""
-
-    plan_id: str = Field(..., description="The ID of the plan (e.g., 'individual', 'growth').")
+    webhook_url: str = _URL
 
 
 class TimestampMarker(BaseModel):
     """Represents a precise marker with availability and label."""
 
-    available: bool = Field(..., description="Is this marker available?")
-    start: float = Field(..., ge=0.0, description="Start timestamp in seconds.")
-    end: float = Field(..., ge=0.0, description="End timestamp in seconds.")
-    label: str = Field(..., description="UI label for the marker.")
+    available: bool
+    start: float = Field(..., ge=0.0)
+    end: float = Field(..., ge=0.0)
+    label: str
 
 
 class TimestampsContainer(BaseModel):
-    """Container for intro, credits, and post-credits temporal markers."""
-
     skip_intro: TimestampMarker
     skip_credits: TimestampMarker
     post_credits_scene: TimestampMarker
 
 
 class AnalysisResponse(BaseModel):
-    """Strict contractual JSON response returned by SmartStream API (Netflix-like)."""
+    """Contractual marker payload consumed by players."""
 
-    video_id: str = Field(..., description="Unique video asset identifier.")
-    duration_seconds: float = Field(..., ge=0.0, description="Total video duration in seconds.")
+    video_id: str
+    duration_seconds: float = Field(..., ge=0.0)
     timestamps: TimestampsContainer
-    next_episode_trigger: float = Field(..., ge=0.0, description="Trigger for next episode countdown.")
+    next_episode_trigger: float = Field(..., ge=0.0)

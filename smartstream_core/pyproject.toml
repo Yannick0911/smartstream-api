@@ -6,8 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "smartstream-core"
 version = "0.1.0"
 description = "SmartStream API Core - High-Performance B2B Video Analysis Micro-SaaS Engine"
-readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110.0",
     "uvicorn[standard]>=0.28.0",
@@ -23,13 +22,15 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "asyncpg>=0.29.0",
     "sqladmin>=0.16.0",
-    "aiosqlite>=0.20.0",
+    "alembic>=1.13.0",
+    "itsdangerous>=2.2.0",
     "sentry-sdk[fastapi]>=2.0.0",
 ]
 
 
 [project.optional-dependencies]
 dev = [
+    "aiosqlite>=0.20.0",
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
     "ruff>=0.3.0",
@@ -41,19 +42,18 @@ addopts = "-ra -q"
 testpaths = ["tests"]
 pythonpath = [".", "src"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 target-version = "py311"
+extend-exclude = ["alembic/versions"]
 line-length = 120
 
 [tool.ruff.lint]
-ignore = [
-    "B008",
-    "RUF012",
-    "BLE001",
-    "S110",
-    "ASYNC230",
-]
+select = ["E", "F", "W", "I", "B", "S", "UP", "ASYNC", "RUF"]
+# S603: every subprocess gets a fixed argv list with shell=False; the rule cannot tell.
+ignore = ["B008", "RUF001", "RUF012", "S603"]
 
-
-
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"alembic/**" = ["ALL"]
