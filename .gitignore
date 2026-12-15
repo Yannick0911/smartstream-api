@@ -1,3 +1,11 @@
 videos/
 qa-screenshots/
 *.migre
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.env
+.env.*
+!.env.example
+tests/fixtures/qa_corpus/

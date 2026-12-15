@@ -1,31 +1,21 @@
-FROM python:3.11-slim
+# Debian trixie ships FFmpeg 7.x, which refuses to demux HLS playlists disguised as media files.
+FROM python:3.12-slim-trixie
 
-# Prevent Python from writing pyc files to disc & buffering stdout/stderr
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
-# Install system dependencies including FFmpeg for audio/video decoding
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    libchromaprint-tools \
-    libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libgl1 \
-    curl \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libchromaprint-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 10001 app
 
 WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+COPY alembic ./alembic
+COPY alembic.ini ./
+RUN pip install --no-compile .
 
-# Copy dependency specifications and install
-COPY pyproject.toml /app/
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
-
-# Copy application source code
-COPY src /app/src
-
+USER app
 EXPOSE 8000
-
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn src.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1}"]
