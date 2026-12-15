@@ -4,7 +4,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-Async-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-ARQ_Workers-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![FFmpeg](https://img.shields.io/badge/Media-FFmpeg_+_OpenCV_+_Chromaprint-007808?style=flat-square)
+![FFmpeg](https://img.shields.io/badge/Media-FFmpeg_+_OpenCV_+_SciPy-007808?style=flat-square)
 
 SmartStream analyzes an HLS stream and returns the markers a player needs for a Netflix-style experience: **skip intro**, **skip credits**, **post-credits scene** and the **next-episode** prompt. Jobs run asynchronously on CPU workers; results are delivered by signed webhook and kept for polling.
 
@@ -14,7 +14,7 @@ SmartStream analyzes an HLS stream and returns the markers a player needs for a 
 flowchart LR
     CLIENT["Platform backend"] -->|POST /api/v1/analyze| API["FastAPI<br/>(API key · quota · SSRF gate)"]
     API -->|JSON job| REDIS[("Redis / ARQ")]
-    REDIS --> WORKER["Worker<br/>HLS windows → FFmpeg · OpenCV · Chromaprint"]
+    REDIS --> WORKER["Worker<br/>HLS windows → FFmpeg · OpenCV · SciPy"]
     WORKER -->|Results & usage| PG[("PostgreSQL")]
     WORKER -->|Signed webhook| CLIENT
     PLAYER["Player + SDK"] -. markers via platform backend .-> CLIENT
@@ -22,14 +22,22 @@ flowchart LR
 
 The worker downloads only the opening and closing windows of the stream (lightest rendition), so a one-hour episode costs a few dozen megabytes. Segment timestamps are preserved, so markers land on the real timeline.
 
-## Engine status (measured, not claimed)
+## Detection engine
 
-| Corpus | Result |
+**Credits (single episode, no reference needed).** The closing 15 minutes are decoded at 2 fps. Each frame gets two measurements: the area of legible text lines (morphological gradient + connected components, subtitle band ignored) and how rigidly the picture moves (phase correlation: a roll or a card moves as one block, footage does not). A maximum-subarray search over the per-frame evidence finds the roll; it is split on stretches of plain story and extended back to the black or artwork it opens on. The start is then refined on every native frame to the first legible line or the first frame of the fade that introduces it. A story scene after the roll (moving, text-free, ≥ 15 s, no more roll after it) is reported as post-credits.
+
+**Intro (two episodes of a series).** The first 10 minutes of both soundtracks (8 kHz mono) are aligned by GCC-PHAT cross-correlation; the longest stretch that stays correlated after alignment is the shared intro, and both edges are located to the sample by a change-point search on the aligned signals. Without a previous episode, no intro is returned.
+
+Timestamps come from FFmpeg's presentation stamps, so markers match the player's `currentTime` on MP4 and HLS (TS offsets, B-frames, gaps).
+
+| Check | Result |
 |---|---|
-| 2 animated episodes used for calibration | Credits onset exact (0.000 s), intro aligned |
-| 6 live-action titles (QA campaign 2026-08-17) | **NO-GO**: 0/6 credits within 2 s |
+| 6 live-action titles vs operator ground truth (`scripts/run_qa_campaign.py`) | **GO**: credits 6/6 within the ±2 s operator uncertainty (worst +0.96 s), post-credits 1/1, no false positive; intro 2/2 pairs, 3/3 unrelated pairs rejected. 6–9 s per title. |
+| 15 generated credits cases (23.976–59.94 fps, 360p–1080p, scope, crawl, cards, fades, cuts, burned subtitles, captions, post-credits) | Exact to the frame, except credits over moving footage (not detected: reported as unavailable, never a wrong marker). |
+| Frame timestamps, MP4 and MPEG-TS with an 11.4 s clock offset and B-frames | Every frame correct, ≤ 0.05 ms (container rounding). |
+| Intro edges: random signals with gain and 20 dB noise; real audio through different codecs and sample rates | ≤ 1 ms; ≤ 1 ms. Through HLS the edge includes the AAC priming delay (≈ 21 ms), as a player would play it. |
 
-The current outro heuristics are tuned on animation and do not generalize. A rework of the detection engine is in progress; see `PROJECT_STATUS.md`. Only HLS sources are supported (TS or fMP4, unencrypted).
+Known limits: credits printed over moving footage; a series' first episode has no intro reference. Only HLS sources are supported (TS or fMP4, unencrypted).
 
 ## API
 
@@ -64,7 +72,7 @@ Development without Docker: `pip install -e ".[dev]"`, `alembic upgrade head`, `
 
 ## Quality gates
 
-`ruff` (with Bandit security rules), `pytest` (62 tests, offline), `pip-audit`, `npm audit`, ESLint, `tsc`, `next build` and gitleaks run in CI on every push. Security controls are documented in [`docs/SECURITY_REPORT.md`](docs/SECURITY_REPORT.md). Real-content QA: `scripts/run_qa_campaign.py` against operator ground truth.
+`ruff` (with Bandit security rules), `pytest` (61 tests, offline, including FFmpeg-generated media), `pip-audit`, `npm audit`, ESLint, `tsc`, `next build` and gitleaks run in CI on every push. Security controls are documented in [`docs/SECURITY_REPORT.md`](docs/SECURITY_REPORT.md). Real-content QA: `scripts/run_qa_campaign.py` against operator ground truth.
 
 ## Author
 

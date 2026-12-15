@@ -1,445 +1,329 @@
-"""Vision Processing Engine using ImageHash (pHash DCT) and Bimodal Energy.
+"""End-credits and post-credits detection, frame-exact.
 
-Provides DevSecOps-compliant subprocess execution for FFmpeg and implements an
-ensemble outro detector covering the two credit regimes observed in production:
-rhythmic montages (animation, action) and slow scrolls over black (live action).
+Signal (per frame, no ML model, no network):
+  * text evidence  - area of high-contrast, horizontally aligned glyph lines (morphological
+    text-line detection), ignoring the bottom subtitle band;
+  * rigid motion   - residual left after compensating one global translation (phase
+    correlation). Credit cards are static and crawls translate rigidly, story footage
+    does not. A dark static night shot has no text, a subtitled scene moves: both lose.
+
+Decision: each coarse frame scores min(text / TEXT_UNIT, CAP) - 1 (0 evidence when the
+motion is not rigid); the credits are the maximum-sum contiguous run (Kadane, O(n),
+provably optimal for this objective). Boundaries are then re-located on native frames
+with real PTS, so the marker lands on an actual frame of the stream.
 """
 
-import subprocess
-from typing import NamedTuple
+from collections.abc import Iterable
+from dataclasses import dataclass
 
 import cv2
-import imagehash
 import numpy as np
-from PIL import Image
 
-CUT_FPS = 24.0
-CUT_WIDTH = 320
-CUT_HEIGHT = 180
-CUT_FRAME_PIXELS = CUT_WIDTH * CUT_HEIGHT
+from src.services.media import MediaInfo, gray_frames, probe
 
-# A shot change is an outlier relative to the local motion baseline, floored by
-# an absolute share of the frame: animation holds identical frames (median diff
-# is 0 on cartoon content), which would otherwise collapse the statistical
-# threshold down onto compression noise.
-CUT_Z_THRESHOLD = 3.0
-CUT_MIN_FRAME_FRACTION = 0.20
-CUT_MERGE_SECONDS = 0.30
+COARSE_FPS = 2.0
+TEXT_WIDTH = 480
+MOTION_WIDTH = 240
+OUTRO_WINDOW = 900.0  # matches the HLS tail download
 
-# Regime A. End-credit montages are cut on the musical beat (~0.7-1.3s per shot
-# on the validated corpus). Story scenes and the terminal fade-to-black only
-# produce short isolated bursts, so the longest regular run isolates the credits.
-RHYTHM_MAX_GAP_SECONDS = 1.5
-RHYTHM_MIN_CUTS = 4
+SUBTITLE_BAND = 0.18  # bottom share of the frame ignored: burned-in subtitles live there
+GRAD_MIN = 60  # glyph edges are sharp: rendered text, not optical texture
+LINE_MIN_H, LINE_MAX_H = 0.012, 0.08  # line height as a share of frame height
+LINE_MIN_ASPECT = 2.0
+LINE_MIN_FILL = 0.35
+LINE_MIN_CONTRAST = 90  # p95 - p5 inside the line box: bimodal glyph vs background
 
-# Regime B. Live-action credits scroll over black: luminance collapses and stays
-# down, while the crawling text keeps inter-frame motion small but non-zero.
-# The sustain requirement is what separates a credit roll from a dark shot.
-SCROLL_MAX_LUMINANCE = 40.0
-SCROLL_MAX_DIFF_FRACTION = 0.05
-SCROLL_MIN_SECONDS = 8.0
-SCROLL_BASELINE_SECONDS = 3.0
-SCROLL_LUMA_DROP_FACTOR = 2.0
+TEXT_UNIT = 0.01  # text-line area (share of frame) worth one unit of evidence
+EVIDENCE_CAP = 4.0
+RIGID_MAX_RESIDUAL = 0.06  # share of pixels unexplained by one global translation
+PIXEL_DELTA = 25
+_NEIGHBOURHOOD = np.ones((3, 3), np.uint8)
 
-# Credit length scales with production size, so the scanned tail scales with the
-# runtime instead of being pinned to a single 60s guess.
-OUTRO_WINDOW_SHORT = 60.0
-OUTRO_WINDOW_MEDIUM = 120.0
-OUTRO_WINDOW_LONG = 180.0
-MEDIUM_FORM_SECONDS = 1200.0
-LONG_FORM_SECONDS = 2400.0
+MIN_CREDITS_SECONDS = 8.0
+MIN_CREDITS_SCORE = 6.0  # net evidence (in frame units) a run needs to count as credits
+MID_CREDITS_GAP = 240.0  # an earlier credit run within this gap belongs to the same roll
 
-POST_CREDITS_LUMA_JUMP = 20.0
-POST_CREDITS_RMS_JUMP = 10.0
+BLANK_LUMA = 4.0  # a blank frame: black, nothing legible
+BLANK_TEXT = 0.001
+OPENING_LOOKBACK = 3.0  # an end roll opens on black within this many seconds
+LEAD_IN_SECONDS = 6.0  # lit footage swallowed before that black is trimmed away
+LIT_LUMA = 20.0
+STORY_SECONDS = 8.0  # lit, text-free stretch that cannot belong to a roll
 
-
-class WindowFeatures(NamedTuple):
-    """Per-frame signals extracted from a single FFmpeg streaming pass."""
-
-    diff_scores: list[float]
-    luminances: list[float]
+POST_MIN_SECONDS = 15.0  # shorter tails are bumpers / studio logos, not scenes
+POST_MAX_TEXT = 1.5 * TEXT_UNIT
+POST_MIN_MOTION = 0.15  # share of frames moving like footage
+REFINE_BEFORE, REFINE_AFTER = 3.0, 1.5
+FADE_STEP = 0.05  # luma lift above the black floor that makes a frame visible
+STILL_RESIDUAL = 0.01  # a still frame (fade-in, static backdrop)
+DISSOLVE_STEP = 0.3  # per-frame luma change of a cross-dissolve
+FADE_MIN_DROP = 8.0  # total luma change that makes a ramp a dissolve
 
 
-def extract_phash_sequence(video_url: str, start_time: float, duration: float) -> list[imagehash.ImageHash]:
-    """Extract 1 FPS frames using FFmpeg securely and compute pHash for each."""
-    if not video_url:
-        return []
-
-    # DevSecOps: Strict shell=False list passing
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(start_time),
-        "-t",
-        str(duration),
-        "-i",
-        video_url,
-        "-vf",
-        "fps=1,scale=320:180",
-        "-f",
-        "image2pipe",
-        "-pix_fmt",
-        "rgb24",
-        "-vcodec",
-        "rawvideo",
-        "-",
-    ]
-    frame_size = 320 * 180 * 3
-    hashes: list[imagehash.ImageHash] = []
-    proc = None
-
-    try:
-        proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        while True:
-            raw_frame = proc.stdout.read(frame_size)
-            if len(raw_frame) != frame_size:
-                break
-            hashes.append(imagehash.phash(Image.frombytes("RGB", (320, 180), raw_frame)))
-        proc.wait(timeout=duration + 15.0)
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return []
-    finally:
-        if proc is not None and proc.poll() is None:
-            proc.kill()
-            proc.wait()
-
-    return hashes
+@dataclass(frozen=True)
+class FrameFeatures:
+    time: float
+    luma: float
+    text: float  # share of the frame covered by text lines
+    residual: float  # share of pixels not explained by a global translation
 
 
-def _stream_window_features(video_url: str, start_window: float, duration: float) -> WindowFeatures:
-    """Stream frames from FFmpeg and extract motion and luminance signals.
-
-    Frames are consumed one at a time (172 800 bytes) so RAM stays O(1)
-    regardless of the analysed window length.
-    """
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(start_window),
-        "-t",
-        str(duration),
-        "-i",
-        video_url,
-        "-vf",
-        f"fps={CUT_FPS:g},scale={CUT_WIDTH}:{CUT_HEIGHT}",
-        "-f",
-        "image2pipe",
-        "-pix_fmt",
-        "rgb24",
-        "-vcodec",
-        "rawvideo",
-        "-",
-    ]
-    frame_size = CUT_WIDTH * CUT_HEIGHT * 3
-    scores: list[float] = []
-    luminances: list[float] = []
-    prev_gray = None
-    proc = None
-
-    try:
-        proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        while True:
-            raw_frame = proc.stdout.read(frame_size)
-            if len(raw_frame) != frame_size:
-                break
-            img = np.frombuffer(raw_frame, dtype=np.uint8).reshape((CUT_HEIGHT, CUT_WIDTH, 3))
-            gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-            luminances.append(float(gray.mean()))
-            if prev_gray is not None:
-                diff = cv2.absdiff(gray, prev_gray)
-                _, mask = cv2.threshold(diff, 30, 255, cv2.THRESH_BINARY)
-                scores.append(float(np.count_nonzero(mask)))
-            prev_gray = gray
-        proc.wait(timeout=duration + 15.0)
-    except (subprocess.SubprocessError, OSError, ValueError, cv2.error):
-        return WindowFeatures([], [])
-    finally:
-        if proc is not None and proc.poll() is None:
-            proc.kill()
-            proc.wait()
-
-    return WindowFeatures(scores, luminances)
-
-
-def _detect_cut_timestamps(scores: list[float], start_window: float) -> list[float]:
-    """Convert per-frame diff scores into de-duplicated shot-cut timestamps."""
-    if not scores:
-        return []
-
-    arr = np.asarray(scores, dtype=np.float64)
-    threshold = max(
-        CUT_MIN_FRAME_FRACTION * CUT_FRAME_PIXELS,
-        float(arr.mean() + CUT_Z_THRESHOLD * arr.std()),
+def _text_area(gray: np.ndarray) -> float:
+    height, width = gray.shape
+    band = gray[: int(height * (1.0 - SUBTITLE_BAND))]
+    grad = cv2.morphologyEx(band, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+    edges = (grad >= GRAD_MIN).astype(np.uint8)
+    word_kernel = np.ones((1, max(3, width // 50)), np.uint8)
+    lines = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, word_kernel)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(lines, connectivity=8)
+    x, y, w, h, area = stats[1:].T
+    keep = (
+        (h >= LINE_MIN_H * height)
+        & (h <= LINE_MAX_H * height)
+        & (w >= LINE_MIN_ASPECT * h)
+        & (area >= LINE_MIN_FILL * w * h)
     )
+    covered = 0
+    for bx, by, bw, bh in zip(x[keep], y[keep], w[keep], h[keep], strict=True):
+        box = band[by : by + bh, bx : bx + bw]
+        lo, hi = np.percentile(box, (5, 95))
+        if hi - lo >= LINE_MIN_CONTRAST:
+            covered += int(bw * bh)
+    return covered / float(height * width)
 
-    timestamps: list[float] = []
-    for index in np.flatnonzero(arr >= threshold):
-        # scores[i] compares output frames i and i+1, hence the +1 offset.
-        moment = start_window + float(index + 1) / CUT_FPS
-        if timestamps and moment - timestamps[-1] < CUT_MERGE_SECONDS:
+
+def _residual(previous: np.ndarray | None, current: np.ndarray) -> float:
+    """Share of pixels a single global translation cannot explain.
+
+    A pixel is explained when it lies within the 3x3 min/max of the aligned previous frame
+    (plus PIXEL_DELTA): sub-pixel shifts and resampling of sharp glyph edges are forgiven,
+    new image content is not.
+    """
+    if previous is None:
+        return 0.0
+    (dx, dy), _ = cv2.phaseCorrelate(previous.astype(np.float32), current.astype(np.float32))
+    shift = np.float32([[1, 0, dx], [0, 1, dy]])
+    aligned = cv2.warpAffine(previous, shift, previous.shape[::-1], borderMode=cv2.BORDER_REPLICATE)
+    lo = cv2.erode(aligned, _NEIGHBOURHOOD).astype(np.int16) - PIXEL_DELTA
+    hi = cv2.dilate(aligned, _NEIGHBOURHOOD).astype(np.int16) + PIXEL_DELTA
+    cur = current.astype(np.int16)
+    return float(np.count_nonzero((cur < lo) | (cur > hi))) / current.size
+
+
+def extract_features(frames: Iterable[tuple[float, np.ndarray]]) -> list[FrameFeatures]:
+    """Frames must be TEXT_WIDTH wide; motion is measured at half resolution (4x cheaper)."""
+    out: list[FrameFeatures] = []
+    previous = None
+    for stamp, gray in frames:
+        small = cv2.resize(gray, (MOTION_WIDTH, max(2, gray.shape[0] * MOTION_WIDTH // gray.shape[1])))
+        out.append(FrameFeatures(stamp, float(gray.mean()), _text_area(gray), _residual(previous, small)))
+        previous = small
+    return out
+
+
+def evidence(features: list[FrameFeatures]) -> np.ndarray:
+    text = np.array([f.text for f in features], dtype=np.float64)
+    residual = np.array([f.residual for f in features], dtype=np.float64)
+    units = np.minimum(text / TEXT_UNIT, EVIDENCE_CAP)
+    return np.where(residual > RIGID_MAX_RESIDUAL, 0.0, units) - 1.0
+
+
+def max_subarray(values: np.ndarray) -> tuple[int, int, float]:
+    """Kadane: [start, end) of the maximum-sum contiguous run, and its sum."""
+    best, best_start, best_end = -np.inf, 0, 0
+    running, run_start = 0.0, 0
+    for index, value in enumerate(values):
+        if running <= 0.0:
+            running, run_start = float(value), index
+        else:
+            running += float(value)
+        if running > best:
+            best, best_start, best_end = running, run_start, index + 1
+    return best_start, best_end, float(best)
+
+
+def _blank_runs(features: list[FrameFeatures], lo: int, hi: int, min_len: int) -> list[tuple[int, int]]:
+    """[start, end) runs of at least min_len blank frames inside [lo, hi)."""
+    runs, run_start = [], None
+    for index in range(lo, hi + 1):
+        is_blank = index < hi and _is_blank(features[index])
+        if is_blank and run_start is None:
+            run_start = index
+        elif not is_blank and run_start is not None:
+            if index - run_start >= min_len:
+                runs.append((run_start, index))
+            run_start = None
+    return runs
+
+
+def _trim_lead_in(features: list[FrameFeatures], start: int, end: int, fps: float) -> int:
+    """Drop lit footage that the run swallowed before the black that opens the credits."""
+    horizon = min(end, start + int(LEAD_IN_SECONDS * fps))
+    runs = _blank_runs(features, start, horizon, max(1, int(fps)))
+    if runs and runs[0][0] > start:
+        lead = [f.luma for f in features[start : runs[0][0]]]
+        if float(np.median(lead)) >= LIT_LUMA:
+            return runs[0][1]
+    return start
+
+
+def _split_on_story(features: list[FrameFeatures], scores: np.ndarray, start: int, end: int, fps: float) -> int:
+    """Kadane happily bridges a short stretch of story to reach on-screen text before it.
+    A roll never holds STORY_SECONDS of lit frames without text: cut there, keep the strongest part.
+    """
+    min_len = int(STORY_SECONDS * fps)
+    cuts, run_start = [], None
+    for index in range(start, end + 1):
+        story = index < end and scores[index] < 0 and features[index].luma >= LIT_LUMA
+        if story and run_start is None:
+            run_start = index
+        elif not story and run_start is not None:
+            if index - run_start >= min_len:
+                cuts.append((run_start, index))
+            run_start = None
+    bounds = [start] + [c for cut in cuts for c in cut] + [end]
+    parts = [(bounds[i], bounds[i + 1]) for i in range(0, len(bounds), 2)]
+    return max(parts, key=lambda part: scores[part[0] : part[1]].sum())[0]
+
+
+def _earlier_opening(features: list[FrameFeatures], scores: np.ndarray, start: int, fps: float) -> int | None:
+    """Earliest black-opened, credits-grade run that ends within MID_CREDITS_GAP of `start`."""
+    lo = max(0, start - int(2 * MID_CREDITS_GAP * fps))
+    for _, opening in _blank_runs(features, lo, start, max(1, int(fps))):
+        if opening >= start:
             continue
-        timestamps.append(moment)
-
-    return timestamps
-
-
-def _longest_rhythmic_run_start(cut_timestamps: list[float]) -> float | None:
-    """Return the first timestamp of the longest regularly spaced burst of cuts."""
-    if len(cut_timestamps) < RHYTHM_MIN_CUTS:
-        return None
-
-    best_start = 0
-    best_length = 0
-    run_start = 0
-
-    for index in range(1, len(cut_timestamps) + 1):
-        continues = index < len(cut_timestamps) and (
-            cut_timestamps[index] - cut_timestamps[index - 1] <= RHYTHM_MAX_GAP_SECONDS
-        )
-        if continues:
-            continue
-        if index - run_start > best_length:
-            best_length = index - run_start
-            best_start = run_start
-        run_start = index
-
-    if best_length < RHYTHM_MIN_CUTS:
-        return None
-    return cut_timestamps[best_start]
-
-
-def _has_luminance_drop(luminances: np.ndarray, onset: int) -> bool:
-    """Verify the frames preceding onset were substantially brighter."""
-    history_start = max(0, onset - int(SCROLL_BASELINE_SECONDS * CUT_FPS))
-    if onset - history_start < CUT_FPS:
-        # The window already opens dark: no brighter reference exists to contradict.
-        return True
-
-    baseline = float(np.median(luminances[history_start:onset]))
-    return baseline >= SCROLL_LUMA_DROP_FACTOR * SCROLL_MAX_LUMINANCE
-
-
-def _detect_scroll_onset(features: WindowFeatures, start_window: float) -> float | None:
-    """Return the onset of a sustained dark, low-motion credit scroll."""
-    lumas = np.asarray(features.luminances, dtype=np.float64)
-    diffs = np.asarray(features.diff_scores, dtype=np.float64)
-    hold_frames = int(SCROLL_MIN_SECONDS * CUT_FPS)
-    if lumas.size <= hold_frames or diffs.size + 1 != lumas.size:
-        return None
-
-    # diffs[i] describes the transition into frame i+1, so both signals are
-    # evaluated on the arriving frame rather than the one being left behind.
-    qualifies = np.zeros(lumas.size, dtype=bool)
-    qualifies[1:] = (lumas[1:] <= SCROLL_MAX_LUMINANCE) & (diffs <= SCROLL_MAX_DIFF_FRACTION * CUT_FRAME_PIXELS)
-
-    edges = np.diff(np.concatenate(([False], qualifies, [False])).astype(np.int8))
-    for onset, end in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1), strict=True):
-        if end - onset < hold_frames or not _has_luminance_drop(lumas, int(onset)):
-            continue
-        return start_window + float(onset) / CUT_FPS
-
+        sums = np.cumsum(scores[opening:start])
+        best = int(np.argmax(sums))
+        if sums[best] >= MIN_CREDITS_SCORE and (start - opening - best - 1) / fps <= MID_CREDITS_GAP:
+            return opening
     return None
 
 
-def find_exact_cut(video_url: str, start_window: float, duration: float = 60.0) -> float:
-    """Locate the credits marker by running both regime detectors on one pass.
+def locate_credits(features: list[FrameFeatures], fps: float = COARSE_FPS) -> tuple[int, int, float] | None:
+    """Coarse credits run [start, end) in feature indices, or None when there are no credits."""
+    if not features:
+        return None
+    scores = evidence(features)
+    start, end, total = max_subarray(scores)
+    start = _split_on_story(features, scores, start, end, fps)
+    total = float(scores[start:end].sum())
+    if total < MIN_CREDITS_SCORE or (end - start) / fps < MIN_CREDITS_SECONDS:
+        return None
+    start = _trim_lead_in(features, start, end, fps)
+    # Credits over footage (signatures, art) or a mid-credits scene split one roll into
+    # parts. An earlier part joins only if it opens on black, the way editors open an end
+    # roll: on-screen text inside the story (signs, screens) is not preceded by black.
+    while (opening := _earlier_opening(features, scores, start, fps)) is not None:
+        start = opening
+    return start, end, total
 
-    Selecting the globally strongest peak is unusable: the terminal fade-to-black
-    saturates every pixel and always wins. Selecting the first outlier is equally
-    unusable: ordinary story cuts precede the credits. Each regime is therefore
-    identified by its own structure, and the earliest validated onset wins.
+
+def _is_blank(feature: FrameFeatures) -> bool:
+    return feature.luma <= BLANK_LUMA and feature.text < BLANK_TEXT
+
+
+def _is_credit_frame(feature: FrameFeatures) -> bool:
+    return feature.text >= TEXT_UNIT and feature.residual <= RIGID_MAX_RESIDUAL
+
+
+def _fade_onset(frames: list[FrameFeatures], index: int) -> int:
+    """Walk back over the fade that introduces frames[index]; return its first frame.
+
+    From black: every dim, still frame lifted off the black floor belongs to the opening
+    (fade-in, dim backdrop before a crawl enters); pure black does not. From footage: a
+    monotonic luma ramp of a few frames is a cross-dissolve.
     """
-    if not video_url:
-        return start_window
-
-    features = _stream_window_features(video_url, start_window, duration)
-    if not features.diff_scores:
-        return start_window
-
-    candidates = [
-        _longest_rhythmic_run_start(_detect_cut_timestamps(features.diff_scores, start_window)),
-        _detect_scroll_onset(features, start_window),
-    ]
-    validated = [onset for onset in candidates if onset is not None]
-    if not validated:
-        return start_window
-
-    return round(min(validated), 3)
-
-
-def _stream_luminance_series(video_url: str, start_time: float, duration: float) -> list[float]:
-    """Stream 1 FPS thumbnails and return their mean luminance."""
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(start_time),
-        "-t",
-        str(duration),
-        "-i",
-        video_url,
-        "-vf",
-        "fps=1,scale=32:32,format=gray",
-        "-f",
-        "image2pipe",
-        "-vcodec",
-        "rawvideo",
-        "-",
-    ]
-    frame_size = 32 * 32
-    values: list[float] = []
-    proc = None
-
-    try:
-        proc = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        while True:
-            raw_frame = proc.stdout.read(frame_size)
-            if len(raw_frame) != frame_size:
-                break
-            values.append(float(np.mean(np.frombuffer(raw_frame, dtype=np.uint8))))
-        proc.wait(timeout=duration + 15.0)
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return []
-    finally:
-        if proc is not None and proc.poll() is None:
-            proc.kill()
-            proc.wait()
-
-    return values
+    floor = min(f.luma for f in frames)
+    onset = index
+    while onset > 0:
+        prev = frames[onset - 1]
+        if prev.luma <= floor + FADE_STEP or prev.luma > BLANK_LUMA or prev.residual > STILL_RESIDUAL:
+            break
+        onset -= 1
+    if onset < index:
+        return onset
+    ramp = index
+    direction = np.sign(frames[index - 1].luma - frames[index].luma) if index > 0 else 0
+    while ramp > 0 and direction and (frames[ramp - 1].luma - frames[ramp].luma) * direction > DISSOLVE_STEP:
+        ramp -= 1
+    if index - ramp >= 3 and abs(frames[ramp].luma - frames[index].luma) >= FADE_MIN_DROP:
+        return ramp
+    return index
 
 
-def _probe_audio_rms_series(video_url: str, start_time: float, duration: float) -> list[float]:
-    """Return the per-window audio RMS levels reported by the FFmpeg astats filter."""
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-ss",
-        str(start_time),
-        "-t",
-        str(duration),
-        "-i",
-        video_url,
-        "-af",
-        "astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level",
-        "-f",
-        "null",
-        "-",
-    ]
+def refine_start(frames: list[FrameFeatures], coarse_time: float) -> float:
+    """First frame of the credits on native frames (QA convention): the first frame where
+    credit text is legible, or the first frame of the fade that introduces it."""
+    index = next((i for i, f in enumerate(frames) if f.time >= coarse_time - 1e-6), len(frames) - 1)
+    index = next((i for i in range(index, len(frames)) if _is_credit_frame(frames[i])), index)
+    # Text still fading or scrolling in is already the credits. Frame k-1 belongs to the shot
+    # of frame k when k moved rigidly from it (k-1 itself may be the cut, hence its residual).
+    while index > 0 and frames[index - 1].text >= BLANK_TEXT and frames[index].residual <= RIGID_MAX_RESIDUAL:
+        index -= 1
+    return frames[_fade_onset(frames, index)].time
 
-    try:
-        res = subprocess.run(
-            cmd,
-            shell=False,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=duration + 15.0,
-        )
-    except (subprocess.SubprocessError, OSError):
-        return []
 
-    values: list[float] = []
-    for line in res.stderr.splitlines():
-        if "RMS_level=" not in line:
+def refine_scene_start(frames: list[FrameFeatures], coarse_time: float) -> float:
+    """First frame of the post-credits scene: its first visible frame, fade-in included."""
+    index = next((i for i, f in enumerate(frames) if f.time >= coarse_time - 1e-6), len(frames) - 1)
+    while index > 0 and not _is_blank(frames[index - 1]):
+        index -= 1
+    index = next((i for i in range(index, len(frames)) if frames[i].luma > BLANK_LUMA), index)
+    return frames[_fade_onset(frames, index)].time
+
+
+def _native(path: str, info: MediaInfo, start: float, span: float) -> list[FrameFeatures]:
+    return extract_features(gray_frames(path, info, start, span, TEXT_WIDTH))
+
+
+def _post_credits_start(features: list[FrameFeatures], start: int, end: int, fps: float) -> int | None:
+    """Index of a story scene after the roll: a segment that follows a black (or the run end),
+    lasts long enough, moves like footage and carries little text."""
+    scores = evidence(features)
+    gaps = _blank_runs(features, start, len(features), max(1, int(fps)))
+    for begin in sorted({end, *(gap_end for _, gap_end in gaps)}):
+        stop = next((gap_start for gap_start, _ in gaps if gap_start > begin), len(features))
+        segment = features[begin:stop]
+        if len(segment) / fps < POST_MIN_SECONDS:
             continue
-        raw = line.split("=")[-1].strip()
-        # A silent window reports -inf, which floats as a finite floor instead.
-        values.append(-100.0 if raw == "-inf" else _safe_float(raw))
-
-    return values
-
-
-def _safe_float(raw: str) -> float:
-    """Parse an FFmpeg metadata value, falling back to the silence floor."""
-    try:
-        return float(raw)
-    except ValueError:
-        return -100.0
-
-
-def detect_post_credits_bimodal(video_url: str, start_time: float, duration: float) -> bool:
-    """Detect post-credits using Bimodal Energy (Luminance + Audio RMS)."""
-    if not video_url or duration <= 0:
-        return False
-
-    luminance_vals = _stream_luminance_series(video_url, start_time, duration)
-    audio_rms = _probe_audio_rms_series(video_url, start_time, duration)
-    if not luminance_vals or not audio_rms:
-        return False
-
-    min_len = min(len(luminance_vals), len(audio_rms))
-    lum_diff = np.diff(np.asarray(luminance_vals[:min_len], dtype=np.float64))
-    rms_diff = np.diff(np.asarray(audio_rms[:min_len], dtype=np.float64))
-
-    joint_surge = (lum_diff > POST_CREDITS_LUMA_JUMP) & (rms_diff > POST_CREDITS_RMS_JUMP)
-    return bool(np.any(joint_surge))
-
-
-def get_video_duration(video_url: str) -> float:
-    """Safely extract video duration using ffprobe."""
-    cmd = [
-        "ffprobe",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        video_url,
-    ]
-    try:
-        res = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            check=True,
-            timeout=15.0,
-        )
-        return float(res.stdout.strip())
-    except (subprocess.SubprocessError, OSError, ValueError):
-        return 0.0
-
-
-def resolve_outro_window(duration: float) -> tuple[float, float]:
-    """Scale the scanned tail with the runtime: long formats roll longer credits."""
-    if duration >= LONG_FORM_SECONDS:
-        span = OUTRO_WINDOW_LONG
-    elif duration >= MEDIUM_FORM_SECONDS:
-        span = OUTRO_WINDOW_MEDIUM
-    else:
-        span = OUTRO_WINDOW_SHORT
-
-    span = min(span, duration)
-    return max(0.0, duration - span), span
+        text = float(np.mean([f.text for f in segment]))
+        motion = float(np.mean([f.residual > RIGID_MAX_RESIDUAL for f in segment]))
+        story_like = scores[begin:stop].mean() < 0 and text < POST_MAX_TEXT and motion >= POST_MIN_MOTION
+        # Credits over footage (signature reels) look like this too, but more roll follows them.
+        if story_like and max_subarray(scores[stop:])[2] < MIN_CREDITS_SCORE:
+            return begin
+    return None
 
 
 def detect_outro_and_post_credits(video_path: str) -> dict:
-    """Main entry point integrating visual heuristics for outro detection."""
-    duration = get_video_duration(video_path)
-    if duration <= 0:
-        return {
-            "start": 0.0,
-            "end": 0.0,
-            "confidence_score": 0.0,
-            "has_post_credits_scene": False,
-            "post_credits_start": None,
-        }
-
-    window_start, window_span = resolve_outro_window(duration)
-    exact_start = find_exact_cut(video_path, window_start, duration=window_span)
-
-    post_credits_duration = duration - exact_start
-    has_post_credits = detect_post_credits_bimodal(video_path, exact_start, post_credits_duration)
-    post_credits_start = round(exact_start + post_credits_duration * 0.5, 3) if has_post_credits else None
-
-    return {
-        "start": exact_start,
-        "end": duration,
-        "confidence_score": 92.5 if exact_start != window_start else 75.0,
-        "has_post_credits_scene": has_post_credits,
-        "post_credits_start": post_credits_start,
+    """Credits/post-credits markers on the player timeline (seconds, frame-exact)."""
+    info = probe(video_path)
+    window_start = max(0.0, info.duration - OUTRO_WINDOW)
+    coarse = extract_features(
+        gray_frames(video_path, info, window_start, info.duration - window_start, TEXT_WIDTH, COARSE_FPS)
+    )
+    found = locate_credits(coarse)
+    result = {
+        "start": 0.0,
+        "end": round(info.duration, 3),
+        "confidence_score": 0.0,
+        "has_post_credits_scene": False,
+        "post_credits_start": None,
     }
+    if found is None:
+        return result
+
+    start_idx, end_idx, total = found
+    coarse_start = coarse[start_idx].time
+    near = _native(video_path, info, coarse_start - REFINE_BEFORE, REFINE_BEFORE + REFINE_AFTER)
+    density = total / max(1, end_idx - start_idx)  # mean net evidence per frame
+    result["start"] = round(refine_start(near, coarse_start) if near else coarse_start, 3)
+    result["confidence_score"] = round(float(min(99.0, 60.0 + 40.0 * np.tanh(density))), 1)
+
+    post_idx = _post_credits_start(coarse, start_idx, end_idx, COARSE_FPS)
+    if post_idx is not None:
+        anchor = coarse[post_idx].time
+        near = _native(video_path, info, anchor - REFINE_BEFORE, REFINE_BEFORE + REFINE_AFTER)
+        result["has_post_credits_scene"] = True
+        result["post_credits_start"] = round(refine_scene_start(near, anchor) if near else anchor, 3)
+    return result

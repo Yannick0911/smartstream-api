@@ -5,6 +5,9 @@
 
 ---
 
+
+> **Mise à jour 2026-12-15.** Le moteur a été remplacé (voir `README.md`). Les mesures propres à l'ancien moteur (`fpcalc`, Smith-Waterman, régimes A/B, fenêtre de 180 s) ne s'appliquent plus. La vérité terrain (section 4), les seuils et la règle GO / NO-GO (section 7) restent la référence ; la campagne est automatisée par `scripts/run_qa_campaign.py`.
+
 ## 1. Objet et périmètre
 
 Le Régime B du modèle d'ensemble visuel (défilement sombre soutenu) n'a jamais été confronté à du contenu réel. Ses seuils sont physiquement motivés mais calibrés sur flux synthétiques uniquement (cf. `MEMORY.md`, dette n°1). Ce protocole a pour unique but de produire les mesures permettant de statuer, sur preuve, sur son aptitude au segment live-action.

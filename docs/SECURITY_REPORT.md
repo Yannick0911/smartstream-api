@@ -14,7 +14,7 @@ Untrusted inputs: API callers (video, previous-episode and webhook URLs), the me
 | DNS rebinding | The connection is pinned to the vetted IP; `Host` and TLS SNI keep the original name, so certificates are still verified. |
 | Resource exhaustion | Playlist ≤ 2 MiB, segment ≤ 32 MiB, window ≤ 600 segments and ≤ 1 GiB, HTTP timeouts, subprocess timeouts with forced kill, job timeout 15 min. |
 | Local file read | `file://` sources only when `ENVIRONMENT=development`; the default is `production`. |
-| Media parsing | FFmpeg runs on local temp files only, with `shell=False`; the Docker image ships FFmpeg 7 (Debian trixie), which refuses HLS playlists disguised as media. |
+| Media parsing | FFmpeg runs on local temp files only, as an argv list without a shell, with timeouts and a forced kill; frame geometry is validated before decoding (no gigabyte frames from a hostile aspect ratio); the Docker image ships FFmpeg 7 (Debian trixie), which refuses HLS playlists disguised as media. |
 | Queue | ARQ jobs are serialized as JSON, not pickle (no deserialization RCE via Redis). Redis requires a password; every port binds to `127.0.0.1`. |
 | Authentication | API keys (`ss_live_…`, 256-bit) stored as SHA-256 only, shown once. |
 | Authorization | Results, task status, markers and overrides are scoped to the owning client; foreign and unknown task ids both return 404. |

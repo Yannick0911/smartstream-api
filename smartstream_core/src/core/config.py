@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     @field_validator("admin_password")
     @classmethod
     def _admin_password_is_strong(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value():
+            return None  # ADMIN_PASSWORD= (empty) means off, as when unset
         # Length is the only property that defeats online brute force on a single shared secret.
         if value is not None and len(value.get_secret_value()) < 16:
             raise ValueError("ADMIN_PASSWORD must be at least 16 characters")

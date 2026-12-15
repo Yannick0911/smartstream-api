@@ -21,6 +21,7 @@ from src.models.db_models import AnalysisResult, Client, TimemarkOverride
 from src.models.schemas import AnalysisResponse, TimestampMarker, TimestampsContainer
 from src.services.audio_engine import detect_intro
 from src.services.hls_parser import MediaFetchError, download_hls_segments
+from src.services.media import MediaError
 from src.services.vision_engine import detect_outro_and_post_credits
 
 logger = logging.getLogger(__name__)
@@ -59,28 +60,33 @@ async def _fetch_video_source(source_url: str, destination_path: str) -> None:
 
 
 def _build_analysis_response(video_id: str, intro: dict, outro: dict) -> dict:
-    """Assemble the player contract; the next-episode prompt fires 5 s into the credits."""
+    """Assemble the player contract. Skipping the credits lands on the post-credits scene when
+    there is one; the next-episode prompt is due the frame the credits start."""
     credits_start = outro["start"]
     credits_available = credits_start > 0.0
-    post_credits = bool(outro.get("has_post_credits_scene"))
+    post_start = outro.get("post_credits_start") if outro.get("has_post_credits_scene") else None
+    duration = outro["end"]
     return AnalysisResponse(
         video_id=video_id,
-        duration_seconds=outro["end"],
+        duration_seconds=duration,
         timestamps=TimestampsContainer(
             skip_intro=TimestampMarker(
                 available=intro["end"] > 0.0, start=intro["start"], end=intro["end"], label="Passer l'intro"
             ),
             skip_credits=TimestampMarker(
-                available=credits_available, start=credits_start, end=outro["end"], label="Passer le générique"
+                available=credits_available,
+                start=credits_start,
+                end=post_start or duration,
+                label="Passer le générique",
             ),
             post_credits_scene=TimestampMarker(
-                available=post_credits,
-                start=outro.get("post_credits_start") or 0.0,
-                end=outro["end"] if post_credits else 0.0,
+                available=post_start is not None,
+                start=post_start or 0.0,
+                end=duration if post_start is not None else 0.0,
                 label="Scène additionnelle",
             ),
         ),
-        next_episode_trigger=round(credits_start + 5.0, 3) if credits_available else 0.0,
+        next_episode_trigger=credits_start if credits_available else 0.0,
     ).model_dump()
 
 
@@ -109,8 +115,6 @@ async def _resolve_markers(client_id: int, video_id: str, video_url: str, previo
         return _build_analysis_response(video_id, intro, {"start": override.outro_start, "end": override.outro_end})
 
     intro, outro = await _analyze(video_url, previous_url)
-    if outro["end"] <= 0.0:
-        raise MediaFetchError("Media could not be decoded")
     return _build_analysis_response(video_id, intro, outro)
 
 
@@ -126,7 +130,7 @@ async def process_video_task(
     task_id = ctx.get("job_id", "")
     try:
         payload, error = await _resolve_markers(client_id, video_id, video_url, previous_video_url), None
-    except (MediaFetchError, UnsafeURLError, OSError) as exc:
+    except (MediaFetchError, MediaError, UnsafeURLError, OSError) as exc:
         payload, error = None, str(exc)[:500]
 
     status = "completed" if payload else "failed"

@@ -3,6 +3,7 @@
 import os
 
 os.environ["ENVIRONMENT"] = "test"
+os.environ["ADMIN_PASSWORD"] = ""  # a developer .env must not leak into the tests
 
 import secrets
 import socket

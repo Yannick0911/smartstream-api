@@ -29,7 +29,7 @@ async def test_success_persists_bills_duration_and_signs_webhook(session_maker):
 
     assert body["status"] == "completed"
     assert body["result"]["timestamps"]["skip_credits"]["start"] == 1300.0
-    assert body["result"]["next_episode_trigger"] == 1305.0
+    assert body["result"]["next_episode_trigger"] == 1300.0
     webhook.assert_awaited_once_with("https://example.com/hook", "whsec_test", body)
     async with session_maker() as s:
         assert (await s.scalars(select(AnalysisResult))).one().status == "completed"
